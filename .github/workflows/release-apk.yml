@@ -47,8 +47,8 @@ jobs:
         id: apk
         run: |
           APK_PATH=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          VERSION="${GITHUB_REF_NAME:-v1.0.0}"
-          OUT_NAME="arep-${VERSION}.apk"
+          VERSION="${GITHUB_REF_NAME:-v1.2.0}"
+          OUT_NAME="eggy-${VERSION}.apk"
           cp "$APK_PATH" "$OUT_NAME"
           echo "file=$OUT_NAME" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -57,17 +57,17 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: arep-android-apk
+          name: eggy-android-apk
           path: ${{ steps.apk.outputs.file }}
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: Arep ${{ steps.apk.outputs.version }}
+          name: Eggy ${{ steps.apk.outputs.version }}
           generate_release_notes: true
           body: |
-            ## arep. — Intelligent Money Companion (${{ steps.apk.outputs.version }})
+            ## Eggy — Your Money Companion (${{ steps.apk.outputs.version }})
 
             Final Project for **CSELEC1 — Intelligent Systems** (submitted to **Prof. Alain Anuevo**).
 

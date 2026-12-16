@@ -1,17 +1,17 @@
 {
-  "trainMs": 213.18,
+  "trainMs": 50.64,
   "intentEval": {
-    "accuracy": 0.925,
-    "macroF1": 0.9247972896668548,
-    "correct": 111,
+    "accuracy": 0.9166666666666666,
+    "macroF1": 0.9151591017677975,
+    "correct": 110,
     "total": 120,
     "perClass": [
       {
         "label": "expense",
         "support": 12,
-        "precision": 0.75,
+        "precision": 0.8571428571428571,
         "recall": 1,
-        "f1": 0.8571428571428571
+        "f1": 0.923076923076923
       },
       {
         "label": "income",
@@ -65,16 +65,16 @@
       {
         "label": "question",
         "support": 12,
-        "precision": 1,
+        "precision": 0.7857142857142857,
         "recall": 0.9166666666666666,
-        "f1": 0.9565217391304348
+        "f1": 0.8461538461538461
       },
       {
         "label": "greeting",
         "support": 12,
         "precision": 1,
-        "recall": 0.8333333333333334,
-        "f1": 0.9090909090909091
+        "recall": 0.75,
+        "f1": 0.8571428571428571
       }
     ],
     "confusion": {
@@ -187,7 +187,7 @@
         "greeting": 0
       },
       "greeting": {
-        "expense": 2,
+        "expense": 0,
         "income": 0,
         "transfer": 0,
         "lend": 0,
@@ -195,8 +195,8 @@
         "repay_debt": 0,
         "collect_debt": 0,
         "subscription": 0,
-        "question": 0,
-        "greeting": 10
+        "question": 3,
+        "greeting": 9
       }
     },
     "errors": [
@@ -238,12 +238,17 @@
       {
         "text": "salamuch",
         "expected": "greeting",
-        "predicted": "expense"
+        "predicted": "question"
       },
       {
         "text": "heyy",
         "expected": "greeting",
-        "predicted": "expense"
+        "predicted": "question"
+      },
+      {
+        "text": "what are you",
+        "expected": "greeting",
+        "predicted": "question"
       }
     ]
   },

@@ -1,45 +1,158 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
 import { C, F } from '../theme';
-import { ArepLogo } from './BrandMark';
-
-const DOG_HAPPY = require('../../assets/arep/happy.png');
 
 interface Props {
   onFinish: () => void;
 }
 
+const USE_NATIVE = Platform.OS !== 'web';
+const LETTERS = ['e', 'g', 'g', 'y'] as const;
+
 /**
- * Full-screen Maya Emerald splash art with spring entrance and smooth fade-out.
+ * Minimal wordmark-only animated launch splash for eggy.
+ * Pure white stage, bold typographic stagger (e-g-g-y), elastic emerald dot drop,
+ * brief confident hold, and smooth scale-up fade-out (~1.15s total).
  */
 export const SplashOverlay: React.FC<Props> = ({ onFinish }) => {
-  const opacity = useRef(new Animated.Value(1)).current;
-  const scale = useRef(new Animated.Value(0.86)).current;
-  const textY = useRef(new Animated.Value(14)).current;
-  const textOp = useRef(new Animated.Value(0)).current;
+  const rootOpacity = useRef(new Animated.Value(1)).current;
+  const rootScale = useRef(new Animated.Value(1)).current;
+
+  const letterAnims = useRef(
+    LETTERS.map(() => ({
+      opacity: new Animated.Value(0),
+      translateY: new Animated.Value(16),
+    })),
+  ).current;
+
+  const dotOpacity = useRef(new Animated.Value(0)).current;
+  const dotTranslateY = useRef(new Animated.Value(-18)).current;
+  const dotScale = useRef(new Animated.Value(0.2)).current;
 
   useEffect(() => {
-    Animated.sequence([
+    let cancelled = false;
+
+    const letterEntrances = letterAnims.map((anim) =>
       Animated.parallel([
-        Animated.spring(scale, { toValue: 1, speed: 12, bounciness: 8, useNativeDriver: true }),
-        Animated.timing(textY, { toValue: 0, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(textOp, { toValue: 1, duration: 420, useNativeDriver: true }),
+        Animated.timing(anim.opacity, {
+          toValue: 1,
+          duration: 210,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: USE_NATIVE,
+        }),
+        Animated.timing(anim.translateY, {
+          toValue: 0,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: USE_NATIVE,
+        }),
       ]),
-      Animated.delay(680),
-      Animated.timing(opacity, { toValue: 0, duration: 320, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-    ]).start(() => onFinish());
-  }, [onFinish, opacity, scale, textOp, textY]);
+    );
+
+    const dotEntrance = Animated.parallel([
+      Animated.timing(dotOpacity, {
+        toValue: 1,
+        duration: 90,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: USE_NATIVE,
+      }),
+      Animated.spring(dotTranslateY, {
+        toValue: 0,
+        friction: 5.2,
+        tension: 190,
+        useNativeDriver: USE_NATIVE,
+      }),
+      Animated.sequence([
+        Animated.timing(dotScale, {
+          toValue: 1.3,
+          duration: 130,
+          easing: Easing.out(Easing.back(1.8)),
+          useNativeDriver: USE_NATIVE,
+        }),
+        Animated.spring(dotScale, {
+          toValue: 1,
+          friction: 5,
+          tension: 180,
+          useNativeDriver: USE_NATIVE,
+        }),
+      ]),
+    ]);
+
+    const sequence = Animated.sequence([
+      // Staggered e -> g -> g -> y entrance (55ms apart), overlapping elastic emerald dot right as 'y' lands
+      Animated.parallel([
+        Animated.stagger(55, letterEntrances),
+        Animated.sequence([Animated.delay(245), dotEntrance]),
+      ]),
+      // Brief confident hold
+      Animated.delay(300),
+      // Smooth exit fade + subtle scale lift (280ms)
+      Animated.parallel([
+        Animated.timing(rootOpacity, {
+          toValue: 0,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: USE_NATIVE,
+        }),
+        Animated.timing(rootScale, {
+          toValue: 1.03,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: USE_NATIVE,
+        }),
+      ]),
+    ]);
+
+    sequence.start(({ finished }) => {
+      if (!cancelled && finished) {
+        onFinish();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      sequence.stop();
+    };
+  }, [dotOpacity, dotScale, dotTranslateY, letterAnims, onFinish, rootOpacity, rootScale]);
 
   return (
-    <Animated.View style={[styles.root, { opacity }]}>
-      <Animated.View style={[styles.artWrap, { transform: [{ scale }] }]}>
-        <View style={styles.halo} />
-        <Image source={DOG_HAPPY} style={styles.dog} resizeMode="contain" />
-      </Animated.View>
-      <Animated.View style={[styles.brandWrap, { opacity: textOp, transform: [{ translateY: textY }] }]}>
-        <ArepLogo size={38} light showMark={false} />
-        <Text style={styles.tagline}>Your intelligent money companion</Text>
-      </Animated.View>
+    <Animated.View
+      style={[
+        styles.root,
+        {
+          opacity: rootOpacity,
+          transform: [{ scale: rootScale }],
+        },
+      ]}
+    >
+      <View style={styles.wordmarkRow} accessibilityRole="header" accessibilityLabel="eggy.">
+        {LETTERS.map((char, idx) => (
+          <Animated.Text
+            key={`${char}-${idx}`}
+            selectable={false}
+            style={[
+              styles.letter,
+              idx < LETTERS.length - 1 ? styles.letterTight : null,
+              {
+                opacity: letterAnims[idx].opacity,
+                transform: [{ translateY: letterAnims[idx].translateY }],
+              },
+            ]}
+          >
+            {char}
+          </Animated.Text>
+        ))}
+
+        <Animated.View
+          style={[
+            styles.emeraldDot,
+            {
+              opacity: dotOpacity,
+              transform: [{ translateY: dotTranslateY }, { scale: dotScale }],
+            },
+          ]}
+        />
+      </View>
     </Animated.View>
   );
 };
@@ -47,14 +160,33 @@ export const SplashOverlay: React.FC<Props> = ({ onFinish }) => {
 const styles = StyleSheet.create({
   root: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: C.accent,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 99,
+    zIndex: 999,
   },
-  artWrap: { alignItems: 'center', justifyContent: 'center', width: 220, height: 220 },
-  halo: { position: 'absolute', width: 176, height: 176, borderRadius: 88, backgroundColor: 'rgba(255,255,255,0.16)' },
-  dog: { width: 196, height: 196 },
-  brandWrap: { alignItems: 'center', marginTop: 10, gap: 6 },
-  tagline: { fontFamily: F.medium, fontSize: 15, color: '#D1FAE5', letterSpacing: 0.1 },
+  wordmarkRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  letter: {
+    fontFamily: F.bold,
+    fontSize: 46,
+    lineHeight: 54,
+    letterSpacing: -1.6,
+    color: C.ink,
+    includeFontPadding: false,
+  },
+  letterTight: {
+    marginRight: -1.6,
+  },
+  emeraldDot: {
+    width: 10.5,
+    height: 10.5,
+    borderRadius: 99,
+    backgroundColor: C.accent,
+    marginLeft: 2.5,
+    marginBottom: 11.5,
+  },
 });

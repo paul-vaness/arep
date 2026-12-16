@@ -1,8 +1,9 @@
 {
   "expo": {
-    "name": "Arep",
-    "slug": "arep",
-    "version": "1.0.0",
+    "name": "Eggy",
+    "slug": "eggy",
+    "scheme": "eggy",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -11,7 +12,7 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.isystem.arep",
+      "package": "com.isystem.eggy",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/icon.png"

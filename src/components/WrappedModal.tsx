@@ -4,10 +4,11 @@ import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ViewShot from 'react-native-view-shot';
 import type { WrappedData } from '../analytics/insights';
+import { usePipStore } from '../store/usePipStore';
 import { C, F, TABULAR } from '../theme';
 import { compactPeso, peso } from '../utils/format';
 import { ArepIcon } from './ArepIcons';
-import { ArepMascot } from './ArepMascot';
+import { EggyAvatar } from './EggyPet';
 
 interface Props {
   visible: boolean;
@@ -20,10 +21,11 @@ const TOTAL_SLIDES = 10;
 
 /**
  * 100% flat matte-obsidian Year in Review (zero gradients, zero emojis).
- * Crisp editorial typography, hairline dividers, forest-emerald & brass accents, 3D dog Arep.
+ * Crisp editorial typography, hairline dividers, forest-emerald & brass accents, live Eggy companion.
  */
 export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast }) => {
   const insets = useSafeAreaInsets();
+  const { profile } = usePipStore();
   const [idx, setIdx] = useState(0);
   const shotRef = useRef<React.ComponentRef<typeof ViewShot>>(null);
 
@@ -43,7 +45,7 @@ export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast 
       }
       const uri = await shotRef.current?.capture?.();
       if (uri && (await Sharing.isAvailableAsync())) {
-        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: `Arep ${data.year} Year in Review` });
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: `Eggy ${data.year} Year in Review` });
       } else {
         onToast('Saved Year in Review card');
       }
@@ -59,11 +61,17 @@ export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast 
       case 0:
         return (
           <View style={styles.center}>
-            <ArepMascot pose="celebrating" size={140} animate={false} />
-            <Text style={styles.eyebrow}>AREP · {data.year} YEAR IN REVIEW</Text>
+            <EggyAvatar pet={profile.pet} bgId="emerald" size={108} />
+            <Text style={styles.eyebrow}>EGGY · {data.year} YEAR IN REVIEW</Text>
             <Text style={styles.heroTitle}>Your Year in Pesos</Text>
             <Text style={styles.sub}>
-              <Text style={styles.boldW}>{data.txCount.toLocaleString()} entries</Text> tracked across your wallets. Tap right to walk through your year.
+              {data.txCount > 0 ? (
+                <>
+                  <Text style={styles.boldW}>{data.txCount.toLocaleString()} entries</Text> tracked across your wallets. Tap right to walk through your year.
+                </>
+              ) : (
+                'Log expenses and income throughout the year to unlock your full spending story.'
+              )}
             </Text>
           </View>
         );
@@ -85,16 +93,22 @@ export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast 
             <Text style={styles.eyebrow}>TOP 5 SPOTS</Text>
             <Text style={styles.slideTitle}>Where your money went most</Text>
             <View style={styles.rankList}>
-              {data.topMerchants.map((m, i) => (
-                <View key={m.name} style={[styles.rankRow, i > 0 && styles.obsHairlineTop]}>
-                  <Text style={[styles.rankNum, TABULAR]}>0{i + 1}</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rankName}>{m.name}</Text>
-                    <Text style={styles.rankSub}>{m.count} entries</Text>
-                  </View>
-                  <Text style={[styles.rankVal, TABULAR]}>{peso(m.total)}</Text>
+              {data.topMerchants.length === 0 ? (
+                <View style={styles.rankRow}>
+                  <Text style={styles.rankSub}>No spending spots recorded yet this year.</Text>
                 </View>
-              ))}
+              ) : (
+                data.topMerchants.map((m, i) => (
+                  <View key={m.name} style={[styles.rankRow, i > 0 && styles.obsHairlineTop]}>
+                    <Text style={[styles.rankNum, TABULAR]}>0{i + 1}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.rankName}>{m.name}</Text>
+                      <Text style={styles.rankSub}>{m.count} entries</Text>
+                    </View>
+                    <Text style={[styles.rankVal, TABULAR]}>{peso(m.total)}</Text>
+                  </View>
+                ))
+              )}
             </View>
           </View>
         );
@@ -150,16 +164,16 @@ export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast 
       case 7:
         return (
           <View style={styles.center}>
-            <Text style={styles.eyebrow}>LOANS LEDGER</Text>
+            <Text style={styles.eyebrow}>LOANS & IOUS</Text>
             <Text style={styles.heroTitle}>Given vs. Borrowed</Text>
             <View style={[styles.calloutLine, { width: '100%' }]}>
-              <View style={styles.ledgerRow}>
-                <Text style={styles.ledgerLbl}>Lent to others</Text>
-                <Text style={[styles.ledgerVal, TABULAR]}>{peso(data.utangLent)}</Text>
+              <View style={styles.loanRow}>
+                <Text style={styles.loanLbl}>Lent to others</Text>
+                <Text style={[styles.loanVal, TABULAR]}>{peso(data.utangLent)}</Text>
               </View>
-              <View style={[styles.ledgerRow, styles.obsHairlineTop]}>
-                <Text style={styles.ledgerLbl}>Borrowed & installments</Text>
-                <Text style={[styles.ledgerVal, TABULAR]}>{peso(data.utangBorrowed)}</Text>
+              <View style={[styles.loanRow, styles.obsHairlineTop]}>
+                <Text style={styles.loanLbl}>Borrowed & installments</Text>
+                <Text style={[styles.loanVal, TABULAR]}>{peso(data.utangBorrowed)}</Text>
               </View>
             </View>
           </View>
@@ -202,8 +216,8 @@ export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast 
         return (
           <View style={styles.center}>
             <ViewShot ref={shotRef} options={{ format: 'png', quality: 0.95 }} style={styles.shareCard}>
-              <Text style={styles.shareKicker}>AREP · {data.year} YEAR IN REVIEW</Text>
-              <ArepMascot pose="happy" size={102} animate={false} />
+              <Text style={styles.shareKicker}>EGGY · {data.year} YEAR IN REVIEW</Text>
+              <EggyAvatar pet={profile.pet} bgId="emerald" size={88} />
               <Text style={styles.shareTagPill}>{data.personality.tag}</Text>
               <Text style={styles.shareTitle}>{data.personality.title}</Text>
               <Text style={styles.shareTag}>{data.personality.tagline}</Text>
@@ -231,7 +245,7 @@ export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast 
               <Text style={styles.shareBtnTxt}>Share Summary Card</Text>
             </Pressable>
             <Pressable onPress={handleClose} style={{ marginTop: 14 }}>
-              <Text style={styles.doneTxt}>Return to Arep</Text>
+              <Text style={styles.doneTxt}>Return to Eggy</Text>
             </Pressable>
           </View>
         );
@@ -241,44 +255,46 @@ export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast 
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={handleClose} statusBarTranslucent>
       <View style={[styles.root, { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) }]}>
-        <View style={styles.topRow}>
-          <Text style={styles.brand}>
-            Arep · {data.year}
-          </Text>
-          <View style={styles.topRight}>
-            <Text style={[styles.stepMeta, TABULAR]}>
-              {idx + 1} / {TOTAL_SLIDES}
+        <View style={styles.frame}>
+          <View style={styles.topRow}>
+            <Text style={styles.brand}>
+              Eggy · {data.year}
             </Text>
-            <Pressable onPress={handleClose} style={styles.closeBtn} hitSlop={10}>
-              <ArepIcon name="close" size={16} color="#F4F3EE" />
-            </Pressable>
+            <View style={styles.topRight}>
+              <Text style={[styles.stepMeta, TABULAR]}>
+                {idx + 1} / {TOTAL_SLIDES}
+              </Text>
+              <Pressable onPress={handleClose} style={styles.closeBtn} hitSlop={10}>
+                <ArepIcon name="close" size={16} color="#F4F3EE" />
+              </Pressable>
+            </View>
           </View>
-        </View>
 
-        <View style={styles.stage}>
+          <View style={styles.stage}>
+            {idx < TOTAL_SLIDES - 1 && (
+              <>
+                <Pressable style={styles.leftZone} onPress={prev} />
+                <Pressable style={styles.rightZone} onPress={next} />
+              </>
+            )}
+            <View pointerEvents={idx === TOTAL_SLIDES - 1 ? 'auto' : 'none'} style={styles.content}>
+              {renderSlide()}
+            </View>
+          </View>
+
           {idx < TOTAL_SLIDES - 1 && (
-            <>
-              <Pressable style={styles.leftZone} onPress={prev} />
-              <Pressable style={styles.rightZone} onPress={next} />
-            </>
+            <View style={styles.navRow}>
+              <Pressable onPress={prev} disabled={idx === 0} style={styles.navBtn} hitSlop={8}>
+                <ArepIcon name="back" size={15} color={idx === 0 ? '#5C5E5A' : '#F4F3EE'} />
+                <Text style={[styles.navHint, idx === 0 && { color: '#5C5E5A' }]}>Back</Text>
+              </Pressable>
+              <Pressable onPress={next} style={styles.navBtn} hitSlop={8}>
+                <Text style={styles.navHint}>Next</Text>
+                <ArepIcon name="forward" size={15} color="#F4F3EE" />
+              </Pressable>
+            </View>
           )}
-          <View pointerEvents={idx === TOTAL_SLIDES - 1 ? 'auto' : 'none'} style={styles.content}>
-            {renderSlide()}
-          </View>
         </View>
-
-        {idx < TOTAL_SLIDES - 1 && (
-          <View style={styles.navRow}>
-            <Pressable onPress={prev} disabled={idx === 0} style={styles.navBtn} hitSlop={8}>
-              <ArepIcon name="back" size={15} color={idx === 0 ? '#5C5E5A' : '#F4F3EE'} />
-              <Text style={[styles.navHint, idx === 0 && { color: '#5C5E5A' }]}>Back</Text>
-            </Pressable>
-            <Pressable onPress={next} style={styles.navBtn} hitSlop={8}>
-              <Text style={styles.navHint}>Next</Text>
-              <ArepIcon name="forward" size={15} color="#F4F3EE" />
-            </Pressable>
-          </View>
-        )}
       </View>
     </Modal>
   );
@@ -286,6 +302,7 @@ export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast 
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.obsidian, paddingHorizontal: 20 },
+  frame: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -340,9 +357,9 @@ const styles = StyleSheet.create({
   rankName: { fontFamily: F.semi, fontSize: 15, color: '#F4F3EE' },
   rankSub: { fontFamily: F.regular, fontSize: 12, color: '#8B8D87' },
   rankVal: { fontFamily: F.bold, fontSize: 15, color: '#F4F3EE' },
-  ledgerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10 },
-  ledgerLbl: { fontFamily: F.regular, fontSize: 14, color: '#A3A59E' },
-  ledgerVal: { fontFamily: F.semi, fontSize: 15, color: '#F4F3EE' },
+  loanRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10 },
+  loanLbl: { fontFamily: F.regular, fontSize: 14, color: '#A3A59E' },
+  loanVal: { fontFamily: F.semi, fontSize: 15, color: '#F4F3EE' },
   chartWrap: {
     flexDirection: 'row',
     alignItems: 'flex-end',

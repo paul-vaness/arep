@@ -1,380 +1,392 @@
 import * as Haptics from 'expo-haptics';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { nextBillDue } from '../ai/fuzzy/moneyHealth';
 import { ArepIcon } from '../components/ArepIcons';
+import { BankLogo } from '../components/BankLogo';
 import { ArepLogo } from '../components/BrandMark';
+import { Sheet } from '../components/Sheet';
+import { WALLET_TYPE_LABELS } from '../data/seed';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR, WALLET_PRESETS } from '../theme';
+import { C, F, TABULAR } from '../theme';
+import type { Wallet } from '../types';
 import { compactPeso, dueLabel, peso } from '../utils/format';
 
-type SubTab = 'accounts' | 'bills' | 'loans' | 'goals';
+type WalletFilter = 'all' | 'ewallet' | 'bank' | 'other';
 
 interface Props {
-  onToast: (m: string) => void;
-  onActionSuccess: (pose?: 'happy' | 'celebrating') => void;
   onOpenBudgets: () => void;
+  onOpenAddWallet: () => void;
+  onOpenEditWallet: (wallet: Wallet) => void;
+  onOpenTransfer: () => void;
 }
 
 const webNoOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null;
 
-export const WalletsScreen: React.FC<Props> = ({ onToast, onActionSuccess, onOpenBudgets }) => {
-  const {
-    wallets,
-    subscriptions,
-    bills,
-    loans,
-    goals,
-    addWallet,
-    updateWalletBalance,
-    deleteWallet,
-    addTransaction,
-    addSubscription,
-    paySubscription,
-    toggleSubscription,
-    addBill,
-    payBill,
-    addLoan,
-    payLoan,
-    addGoal,
-    contributeGoal,
-  } = usePipStore();
+export const WalletsScreen: React.FC<Props> = ({
+  onOpenBudgets,
+  onOpenAddWallet,
+  onOpenEditWallet,
+  onOpenTransfer,
+}) => {
+  const wallets = usePipStore((s) => s.wallets);
+  const loans = usePipStore((s) => s.loans);
+  const subscriptions = usePipStore((s) => s.subscriptions);
+  const bills = usePipStore((s) => s.bills);
+  const addLoan = usePipStore((s) => s.addLoan);
+  const payLoan = usePipStore((s) => s.payLoan);
+  const settleLoan = usePipStore((s) => s.settleLoan);
+  const addSubscription = usePipStore((s) => s.addSubscription);
+  const toggleSubscription = usePipStore((s) => s.toggleSubscription);
+  const paySubscription = usePipStore((s) => s.paySubscription);
+  const addBill = usePipStore((s) => s.addBill);
+  const payBill = usePipStore((s) => s.payBill);
+  const triggerFeedback = usePipStore((s) => s.triggerFeedback);
 
-  const [sub, setSub] = useState<SubTab>('accounts');
-  const [formOpen, setFormOpen] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editVal, setEditVal] = useState('');
-  const [presetIdx, setPresetIdx] = useState(0);
-  const [inputA, setInputA] = useState('');
-  const [inputB, setInputB] = useState('');
-  const [inputC, setInputC] = useState('15');
-  const [fromId, setFromId] = useState(wallets[0]?.id ?? '');
-  const [toId, setToId] = useState(wallets[1]?.id ?? '');
+  const [filter, setFilter] = useState<WalletFilter>('all');
+
+  // Add Loan Sheet state
+  const [loanOpen, setLoanOpen] = useState(false);
   const [loanDir, setLoanDir] = useState<'owed' | 'owe' | 'installment'>('owed');
+  const [loanPerson, setLoanPerson] = useState('');
+  const [loanAmt, setLoanAmt] = useState('');
+  const [loanMonths, setLoanMonths] = useState('3');
 
-  const now = new Date();
-  const totalLiquid = wallets.filter((w) => w.type !== 'credit').reduce((a, w) => a + w.balance, 0);
+  // Add Bill / Subscription Sheet state
+  const [recurringOpen, setRecurringOpen] = useState<'sub' | 'bill' | null>(null);
+  const [recName, setRecName] = useState('');
+  const [recAmt, setRecAmt] = useState('');
+  const [recDay, setRecDay] = useState('15');
 
-  const resetForm = () => {
-    setFormOpen(null);
-    setInputA('');
-    setInputB('');
-    setInputC('15');
+  const now = useMemo(() => new Date(), [bills.length, subscriptions.length, loans.length]);
+
+  const totalLiquid = useMemo(
+    () => wallets.filter((w) => w.type !== 'credit').reduce((a, w) => a + w.balance, 0),
+    [wallets],
+  );
+
+  const filteredWallets = useMemo(() => {
+    if (filter === 'all') return wallets;
+    if (filter === 'ewallet') return wallets.filter((w) => w.type === 'ewallet');
+    if (filter === 'bank') return wallets.filter((w) => w.type === 'bank');
+    return wallets.filter((w) => w.type === 'cash' || w.type === 'savings' || w.type === 'credit');
+  }, [wallets, filter]);
+
+  const activeLoans = useMemo(() => loans.filter((l) => !l.settled), [loans]);
+
+  const handleCreateLoan = () => {
+    const amt = parseFloat(loanAmt.replace(/,/g, ''));
+    const person = loanPerson.trim();
+    if (!person || !amt || amt <= 0) {
+      triggerFeedback({ title: 'Enter name and amount', kind: 'warning' });
+      return;
+    }
+    const cnt = Math.max(2, parseInt(loanMonths, 10) || 3);
+    addLoan({
+      direction: loanDir === 'owed' ? 'owed' : 'owe',
+      kind: loanDir === 'installment' ? 'installment' : 'personal',
+      person,
+      principal: amt,
+      paid: 0,
+      dueDate: new Date(Date.now() + 14 * 86400000).toISOString(),
+      installment:
+        loanDir === 'installment'
+          ? { count: cnt, paidCount: 0, amountEach: Math.round(amt / cnt) }
+          : undefined,
+    });
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    triggerFeedback({ title: 'Loan saved', subtitle: `${person} · ${peso(amt)}`, kind: 'success' });
+    setLoanPerson('');
+    setLoanAmt('');
+    setLoanMonths('3');
+    setLoanOpen(false);
   };
 
-  const activeLoans = loans.filter((l) => !l.settled);
+  const handleCreateRecurring = () => {
+    const amt = parseFloat(recAmt.replace(/,/g, ''));
+    const name = recName.trim();
+    const dNum = Math.min(28, Math.max(1, parseInt(recDay, 10) || 15));
+    if (!name || !amt || amt <= 0 || !recurringOpen) {
+      triggerFeedback({ title: 'Enter a name and amount', kind: 'warning' });
+      return;
+    }
+    if (recurringOpen === 'sub') {
+      const due = new Date(now.getFullYear(), now.getMonth(), dNum, 9);
+      if (due < now) due.setMonth(due.getMonth() + 1);
+      addSubscription({
+        name,
+        amount: amt,
+        cycle: 'monthly',
+        nextDue: due.toISOString(),
+        walletId: wallets[0]?.id ?? '',
+        active: true,
+        lastUsed: now.toISOString(),
+      });
+      triggerFeedback({ title: 'Subscription added', subtitle: `${name} · ${peso(amt)}/mo`, kind: 'success' });
+    } else {
+      addBill({ name, amount: amt, dueDay: dNum, walletId: wallets[0]?.id });
+      triggerFeedback({ title: 'Bill added', subtitle: `${name} · Due day ${dNum}`, kind: 'success' });
+    }
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setRecName('');
+    setRecAmt('');
+    setRecDay('15');
+    setRecurringOpen(null);
+  };
 
   return (
     <View style={styles.root}>
       {/* Wordmark-ONLY Top Bar */}
       <View style={styles.topBar}>
         <ArepLogo size={26} showMark={false} />
-        <Pressable onPress={onOpenBudgets} style={styles.topAction} hitSlop={8}>
-          <ArepIcon name="sliders" size={16} color={C.ink} />
-          <Text style={styles.topActionTxt}>Budgets</Text>
-        </Pressable>
-      </View>
-
-      {/* Crisp Typographic Tabs with Emerald Underline (ZERO pill-on-pill) */}
-      <View style={styles.tabRow}>
-        {([
-          ['accounts', 'Accounts'],
-          ['bills', 'Bills'],
-          ['loans', 'Loans'],
-          ['goals', 'Goals'],
-        ] as const).map(([id, label]) => {
-          const on = sub === id;
-          return (
+        <View style={styles.topActions}>
+          {wallets.length >= 2 && (
             <Pressable
-              key={id}
               onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                setSub(id);
-                resetForm();
+                if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+                onOpenTransfer();
               }}
-              style={[styles.tabBtn, on && styles.tabBtnOn]}
+              style={({ pressed }) => [styles.topActionBtn, pressed && styles.topActionBtnPressed]}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Transfer between accounts"
             >
-              <Text style={[styles.tabTxt, on && styles.tabTxtOn]}>{label}</Text>
+              <Text style={styles.topActionTxt}>Transfer</Text>
             </Pressable>
-          );
-        })}
+          )}
+          <Pressable
+            onPress={onOpenBudgets}
+            style={({ pressed }) => [styles.topActionBtn, pressed && styles.topActionBtnPressed]}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Monthly budgets"
+          >
+            <Text style={styles.topActionTxt}>Budgets</Text>
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        {/* 1. ACCOUNTS */}
-        {sub === 'accounts' && (
-          <>
-            <View style={styles.summaryStrip}>
-              <View>
-                <Text style={styles.summaryLbl}>Combined liquid balance</Text>
-                <Text style={[styles.summaryVal, TABULAR]}>{peso(totalLiquid)}</Text>
-              </View>
-              <View style={styles.btnRow}>
-                <Pressable
-                  onPress={() => setFormOpen(formOpen === 'transfer' ? null : 'transfer')}
-                  style={[styles.hairlineBtn, formOpen === 'transfer' && styles.hairlineBtnOn]}
-                >
-                  <Text style={[styles.hairlineBtnTxt, formOpen === 'transfer' && styles.hairlineBtnTxtOn]}>Move</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => setFormOpen(formOpen === 'addWallet' ? null : 'addWallet')}
-                  style={[styles.hairlineBtn, formOpen === 'addWallet' && styles.hairlineBtnOn]}
-                >
-                  <Text style={[styles.hairlineBtnTxt, formOpen === 'addWallet' && styles.hairlineBtnTxtOn]}>+ Add</Text>
-                </Pressable>
-              </View>
-            </View>
+        {/* Total Balance Summary Header */}
+        <View style={styles.summaryBlock}>
+          <Text style={styles.summaryEyebrow}>Total balance</Text>
+          <Text style={[styles.summaryAmount, TABULAR]}>{peso(totalLiquid)}</Text>
+          <Text style={styles.summaryMeta}>
+            {wallets.length === 0
+              ? 'No accounts yet'
+              : `Across ${wallets.length} ${wallets.length === 1 ? 'account' : 'accounts'}`}
+          </Text>
+        </View>
 
-            {formOpen === 'transfer' && (
-              <View style={styles.formBox}>
-                <Text style={styles.formLbl}>From</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                  {wallets.map((w) => {
-                    const on = (fromId || wallets[0]?.id) === w.id;
-                    return (
-                      <Pressable key={w.id} onPress={() => setFromId(w.id)} style={[styles.chip, on && styles.chipOn]}>
-                        <Text style={[styles.chipTxt, on && styles.chipTxtOn]}>{w.name}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-                <Text style={[styles.formLbl, { marginTop: 10 }]}>To</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                  {wallets.map((w) => {
-                    const on = toId === w.id;
-                    return (
-                      <Pressable key={w.id} onPress={() => setToId(w.id)} style={[styles.chip, on && styles.chipOn]}>
-                        <Text style={[styles.chipTxt, on && styles.chipTxtOn]}>{w.name}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-                <View style={styles.formRow}>
-                  <TextInput
-                    value={inputA}
-                    onChangeText={setInputA}
-                    keyboardType="decimal-pad"
-                    placeholder="Amount (₱)"
-                    placeholderTextColor={C.ink3}
-                    style={[styles.input, { flex: 1 }, webNoOutline]}
-                  />
-                  <Pressable
-                    onPress={() => {
-                      const amt = parseFloat(inputA.replace(/,/g, ''));
-                      const f = fromId || wallets[0]?.id;
-                      const t = toId || wallets.find((w) => w.id !== f)?.id;
-                      if (!amt || !f || !t || f === t) return onToast('Pick two wallets and a valid amount');
-                      addTransaction({
-                        kind: 'transfer',
-                        amount: amt,
-                        category: 'Transfer',
-                        merchant: 'Transfer',
-                        walletId: f,
-                        toWalletId: t,
-                        date: new Date().toISOString(),
-                        source: 'manual',
-                      });
-                      resetForm();
-                      onActionSuccess('happy');
-                      onToast(`Moved ${peso(amt)}`);
-                    }}
-                    style={styles.ctaBtn}
-                  >
-                    <Text style={styles.ctaTxt}>Transfer</Text>
-                  </Pressable>
-                </View>
-              </View>
+        {/* Primary Add Wallet or Bank CTA */}
+        <Pressable
+          onPress={() => {
+            if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+            onOpenAddWallet();
+          }}
+          style={({ pressed }) => [
+            styles.addPrimaryBtn,
+            wallets.length > 0 && styles.addSecondaryBtn,
+            pressed && (wallets.length > 0 ? styles.addSecondaryBtnPressed : styles.addPrimaryBtnPressed),
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Add wallet or bank"
+        >
+          <ArepIcon name="plus" size={16} color={wallets.length > 0 ? C.ink : '#FFFFFF'} />
+          <Text style={[styles.addPrimaryTxt, wallets.length > 0 && styles.addSecondaryTxt]}>
+            Add wallet or bank
+          </Text>
+        </Pressable>
+
+        {/* Clean Type Filter Tabs — Underline Only */}
+        <View style={styles.filterTabs}>
+          {([
+            ['all', 'All'],
+            ['ewallet', 'E-Wallets'],
+            ['bank', 'Banks'],
+            ['other', 'Cash & More'],
+          ] as const).map(([id, label]) => {
+            const on = filter === id;
+            return (
+              <Pressable
+                key={id}
+                onPress={() => {
+                  if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+                  setFilter(id);
+                }}
+                style={[styles.filterTab, on && styles.filterTabOn]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+              >
+                <Text style={[styles.filterTabTxt, on && styles.filterTabTxtOn]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Wallets & Banks List — Crisp Company Logos via BankLogo */}
+        {filteredWallets.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>
+              {wallets.length === 0 ? 'Add your banks & e-wallets' : 'No accounts in this filter'}
+            </Text>
+            <Text style={styles.emptySub}>
+              {wallets.length === 0
+                ? 'Pick popular PH banks like GCash, Maya, BPI, or SeaBank — or create any custom account.'
+                : 'Try another filter to see the rest of your accounts.'}
+            </Text>
+            {wallets.length > 0 && (
+              <Pressable
+                onPress={() => setFilter('all')}
+                style={({ pressed }) => [styles.emptyResetBtn, pressed && styles.pressed]}
+                accessibilityRole="button"
+              >
+                <Text style={styles.emptyResetTxt}>Show all accounts</Text>
+              </Pressable>
             )}
-
-            {formOpen === 'addWallet' && (
-              <View style={styles.formBox}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                  {WALLET_PRESETS.map((p, i) => (
-                    <Pressable key={p.key} onPress={() => setPresetIdx(i)} style={[styles.chip, presetIdx === i && styles.chipOn]}>
-                      <Text style={[styles.chipTxt, presetIdx === i && styles.chipTxtOn]}>{p.name}</Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-                <View style={styles.formRow}>
-                  <TextInput
-                    value={inputA}
-                    onChangeText={setInputA}
-                    keyboardType="decimal-pad"
-                    placeholder="Balance (₱)"
-                    placeholderTextColor={C.ink3}
-                    style={[styles.input, { flex: 1 }, webNoOutline]}
-                  />
-                  <Pressable
-                    onPress={() => {
-                      const p = WALLET_PRESETS[presetIdx];
-                      addWallet({
-                        key: p.key,
-                        name: p.name,
-                        type: p.type,
-                        balance: parseFloat(inputA.replace(/,/g, '')) || 0,
-                        color: p.color,
-                      });
-                      resetForm();
-                      onToast(`Added ${p.name}`);
-                    }}
-                    style={styles.ctaBtn}
-                  >
-                    <Text style={styles.ctaTxt}>Add</Text>
-                  </Pressable>
+          </View>
+        ) : (
+          <View style={styles.walletList}>
+            {filteredWallets.map((w) => (
+              <Pressable
+                key={w.id}
+                onPress={() => {
+                  if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+                  onOpenEditWallet(w);
+                }}
+                style={({ pressed }) => [styles.walletCard, pressed && styles.walletCardPressed]}
+                accessibilityRole="button"
+                accessibilityLabel={`${w.name}, ${WALLET_TYPE_LABELS[w.type] ?? 'Account'}, balance ${peso(w.balance)}`}
+                accessibilityHint="Opens account editor"
+              >
+                <BankLogo name={w.name} color={w.color} size={42} rounded={13} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.walletName} numberOfLines={1}>
+                    {w.name}
+                  </Text>
+                  <Text style={styles.walletType}>{WALLET_TYPE_LABELS[w.type] ?? 'Account'}</Text>
                 </View>
-              </View>
-            )}
-
-            <View>
-              {wallets.map((w, idx) => (
-                <View key={w.id} style={[styles.listRow, idx > 0 && styles.rowDiv]}>
-                  <View style={styles.iconCircle}>
-                    <ArepIcon
-                      name={w.type === 'bank' ? 'bank' : w.type === 'cash' ? 'cash' : 'phone'}
-                      size={18}
-                      color={C.ink}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.itemTitle}>{w.name}</Text>
-                    <Text style={styles.itemSub}>
-                      {w.type === 'ewallet' ? 'E-wallet' : w.type.charAt(0).toUpperCase() + w.type.slice(1)}
-                    </Text>
-                  </View>
-                  {editingId === w.id ? (
-                    <View style={styles.btnRow}>
-                      <TextInput
-                        value={editVal}
-                        onChangeText={setEditVal}
-                        keyboardType="decimal-pad"
-                        style={[styles.miniInput, webNoOutline]}
-                        autoFocus
-                      />
-                      <Pressable
-                        onPress={() => {
-                          const n = parseFloat(editVal.replace(/,/g, ''));
-                          if (Number.isFinite(n)) {
-                            updateWalletBalance(w.id, n);
-                            onToast('Balance updated');
-                          }
-                          setEditingId(null);
-                        }}
-                        style={styles.miniCta}
-                      >
-                        <Text style={styles.miniCtaTxt}>Save</Text>
-                      </Pressable>
-                    </View>
-                  ) : (
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={[styles.itemAmt, TABULAR]}>{peso(w.balance)}</Text>
-                      <View style={{ flexDirection: 'row', gap: 12, marginTop: 3 }}>
-                        <Pressable
-                          onPress={() => {
-                            setEditingId(w.id);
-                            setEditVal(String(w.balance));
-                          }}
-                          hitSlop={6}
-                        >
-                          <Text style={styles.link}>Edit</Text>
-                        </Pressable>
-                        {wallets.length > 1 && (
-                          <Pressable onPress={() => deleteWallet(w.id)} hitSlop={6}>
-                            <Text style={[styles.link, { color: C.danger }]}>Remove</Text>
-                          </Pressable>
-                        )}
-                      </View>
-                    </View>
-                  )}
+                <View style={styles.walletRight}>
+                  <Text style={[styles.walletBal, TABULAR]}>{peso(w.balance)}</Text>
                 </View>
-              ))}
-            </View>
-          </>
+              </Pressable>
+            ))}
+          </View>
         )}
 
-        {/* 2. BILLS & SUBSCRIPTIONS */}
-        {sub === 'bills' && (
-          <>
-            <View style={[styles.btnRow, { marginBottom: 16 }]}>
+        {/* Loans & IOUs Section */}
+        <View style={styles.section}>
+          <View style={styles.secHeader}>
+            <View>
+              <Text style={styles.secTitle}>Loans & IOUs</Text>
+              <Text style={styles.secSub}>Money you lent, borrowed, or pay in installments</Text>
+            </View>
+            <Pressable
+              onPress={() => setLoanOpen(true)}
+              style={({ pressed }) => [styles.secAddBtn, pressed && styles.pressed]}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Add loan or IOU"
+            >
+              <Text style={styles.secAddTxt}>+ Add</Text>
+            </Pressable>
+          </View>
+
+          {activeLoans.length === 0 ? (
+            <View style={styles.compactEmpty}>
+              <Text style={styles.compactEmptyTxt}>Nothing active. Track money you lent or owe.</Text>
+            </View>
+          ) : (
+            <View style={styles.groupCard}>
+              {activeLoans.map((l, idx) => {
+                const rem = Math.max(0, l.principal - l.paid);
+                const step = l.installment ? l.installment.amountEach : rem;
+                return (
+                  <View key={l.id} style={[styles.itemRow, idx > 0 && styles.rowDiv]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.itemTitle} numberOfLines={1}>
+                        {l.person}
+                      </Text>
+                      <Text style={styles.itemSub} numberOfLines={1}>
+                        {l.installment
+                          ? `${l.installment.paidCount}/${l.installment.count} paid${l.dueDate ? ` · ${dueLabel(l.dueDate)}` : ''}`
+                          : l.direction === 'owed'
+                            ? 'Owes you'
+                            : `You owe${l.dueDate ? ` · ${dueLabel(l.dueDate)}` : ''}`}
+                      </Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                      <Text style={[styles.itemAmt, TABULAR, l.direction === 'owed' && { color: C.accentDeep }]}>
+                        {peso(rem)}
+                      </Text>
+                      <Pressable
+                        onPress={() => {
+                          if (l.installment) payLoan(l.id, step);
+                          else settleLoan(l.id);
+                          if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                          triggerFeedback({
+                            title: l.installment ? 'Installment paid' : 'Loan settled',
+                            subtitle: `${l.person} · ${peso(step)}`,
+                            kind: 'success',
+                          });
+                        }}
+                        hitSlop={6}
+                        style={({ pressed }) => pressed && styles.pressed}
+                        accessibilityRole="button"
+                      >
+                        <Text style={styles.actionLink}>
+                          {l.installment ? `Pay ${compactPeso(step)}` : 'Settle'}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </View>
+
+        {/* Bills & Subscriptions Section */}
+        <View style={styles.section}>
+          <View style={styles.secHeader}>
+            <View>
+              <Text style={styles.secTitle}>Bills & Subscriptions</Text>
+              <Text style={styles.secSub}>Recurring bills and plans</Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
               <Pressable
-                onPress={() => setFormOpen(formOpen === 'sub' ? null : 'sub')}
-                style={[styles.hairlineBtn, formOpen === 'sub' && styles.hairlineBtnOn]}
+                onPress={() => setRecurringOpen('bill')}
+                style={({ pressed }) => [styles.secAddBtn, pressed && styles.pressed]}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Add bill"
               >
-                <Text style={[styles.hairlineBtnTxt, formOpen === 'sub' && styles.hairlineBtnTxtOn]}>+ Subscription</Text>
+                <Text style={styles.secAddTxt}>+ Bill</Text>
               </Pressable>
               <Pressable
-                onPress={() => setFormOpen(formOpen === 'bill' ? null : 'bill')}
-                style={[styles.hairlineBtn, formOpen === 'bill' && styles.hairlineBtnOn]}
+                onPress={() => setRecurringOpen('sub')}
+                style={({ pressed }) => [styles.secAddBtn, pressed && styles.pressed]}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Add subscription"
               >
-                <Text style={[styles.hairlineBtnTxt, formOpen === 'bill' && styles.hairlineBtnTxtOn]}>+ Monthly Bill</Text>
+                <Text style={styles.secAddTxt}>+ Sub</Text>
               </Pressable>
             </View>
+          </View>
 
-            {(formOpen === 'sub' || formOpen === 'bill') && (
-              <View style={styles.formBox}>
-                <TextInput
-                  value={inputA}
-                  onChangeText={setInputA}
-                  placeholder={formOpen === 'sub' ? 'Netflix, Spotify...' : 'Meralco, WiFi...'}
-                  placeholderTextColor={C.ink3}
-                  style={[styles.input, webNoOutline]}
-                />
-                <View style={styles.formRow}>
-                  <TextInput
-                    value={inputB}
-                    onChangeText={setInputB}
-                    keyboardType="decimal-pad"
-                    placeholder="Amount (₱)"
-                    placeholderTextColor={C.ink3}
-                    style={[styles.input, { flex: 1 }, webNoOutline]}
-                  />
-                  <TextInput
-                    value={inputC}
-                    onChangeText={setInputC}
-                    keyboardType="number-pad"
-                    placeholder="Day"
-                    placeholderTextColor={C.ink3}
-                    style={[styles.input, { width: 64 }, webNoOutline]}
-                  />
-                  <Pressable
-                    onPress={() => {
-                      const amt = parseFloat(inputB.replace(/,/g, ''));
-                      const dNum = Math.min(28, Math.max(1, parseInt(inputC, 10) || 15));
-                      if (!inputA.trim() || !amt) return;
-                      if (formOpen === 'sub') {
-                        const due = new Date(now.getFullYear(), now.getMonth(), dNum, 9);
-                        if (due < now) due.setMonth(due.getMonth() + 1);
-                        addSubscription({
-                          name: inputA.trim(),
-                          amount: amt,
-                          cycle: 'monthly',
-                          nextDue: due.toISOString(),
-                          walletId: wallets[0]?.id ?? 'w_gcash',
-                          active: true,
-                          lastUsed: now.toISOString(),
-                        });
-                      } else {
-                        addBill({ name: inputA.trim(), amount: amt, dueDay: dNum, walletId: wallets[0]?.id });
-                      }
-                      resetForm();
-                      onToast(`Added ${inputA.trim()}`);
-                    }}
-                    style={styles.ctaBtn}
-                  >
-                    <Text style={styles.ctaTxt}>Save</Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-
-            <Text style={styles.secLbl}>SUBSCRIPTIONS</Text>
-            <View style={styles.sectionBlock}>
+          {subscriptions.length === 0 && bills.length === 0 ? (
+            <View style={styles.compactEmpty}>
+              <Text style={styles.compactEmptyTxt}>No bills or subscriptions yet.</Text>
+            </View>
+          ) : (
+            <View style={styles.groupCard}>
               {subscriptions.map((s, idx) => (
-                <View key={s.id} style={[styles.listRow, idx > 0 && styles.rowDiv, !s.active && { opacity: 0.45 }]}>
-                  <View style={styles.iconCircle}>
-                    <ArepIcon name="repeat" size={17} color={C.ink} />
-                  </View>
+                <View key={s.id} style={[styles.itemRow, idx > 0 && styles.rowDiv, !s.active && { opacity: 0.48 }]}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.itemTitle}>{s.name}</Text>
+                    <Text style={styles.itemTitle} numberOfLines={1}>
+                      {s.name}
+                    </Text>
                     <Text style={[styles.itemSub, TABULAR]}>
                       {peso(s.amount)}/{s.cycle} · {s.active ? dueLabel(s.nextDue, now) : 'Paused'}
                     </Text>
@@ -384,33 +396,45 @@ export const WalletsScreen: React.FC<Props> = ({ onToast, onActionSuccess, onOpe
                       <Pressable
                         onPress={() => {
                           paySubscription(s.id);
-                          onActionSuccess('happy');
-                          onToast(`Paid ${s.name}`);
+                          if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                          triggerFeedback({ title: `Paid ${s.name}`, subtitle: peso(s.amount), kind: 'success' });
                         }}
-                        hitSlop={8}
+                        hitSlop={6}
+                        style={({ pressed }) => pressed && styles.pressed}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Pay ${s.name}`}
                       >
-                        <Text style={styles.emeraldAction}>Pay</Text>
+                        <Text style={styles.actionLink}>Pay</Text>
                       </Pressable>
                     )}
-                    <Pressable onPress={() => toggleSubscription(s.id)} hitSlop={8}>
-                      <Text style={styles.mutedAction}>{s.active ? 'Pause' : 'Resume'}</Text>
+                    <Pressable
+                      onPress={() => {
+                        toggleSubscription(s.id);
+                        triggerFeedback({
+                          title: s.active ? `Paused ${s.name}` : `Resumed ${s.name}`,
+                          kind: 'info',
+                        });
+                      }}
+                      hitSlop={6}
+                      style={({ pressed }) => pressed && styles.pressed}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${s.active ? 'Pause' : 'Resume'} ${s.name}`}
+                    >
+                      <Text style={styles.mutedLink}>{s.active ? 'Pause' : 'Resume'}</Text>
                     </Pressable>
                   </View>
                 </View>
               ))}
-            </View>
 
-            <Text style={[styles.secLbl, { marginTop: 22 }]}>MONTHLY BILLS</Text>
-            <View style={styles.sectionBlock}>
               {bills.map((b, idx) => {
                 const due = nextBillDue(b, now);
+                const showDiv = idx > 0 || subscriptions.length > 0;
                 return (
-                  <View key={b.id} style={[styles.listRow, idx > 0 && styles.rowDiv]}>
-                    <View style={styles.iconCircle}>
-                      <ArepIcon name="bolt" size={17} color={C.ink} />
-                    </View>
+                  <View key={b.id} style={[styles.itemRow, showDiv && styles.rowDiv]}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.itemTitle}>{b.name}</Text>
+                      <Text style={styles.itemTitle} numberOfLines={1}>
+                        {b.name}
+                      </Text>
                       <Text style={[styles.itemSub, TABULAR]}>
                         {peso(b.amount)} · {dueLabel(due.toISOString(), now)}
                       </Text>
@@ -418,232 +442,148 @@ export const WalletsScreen: React.FC<Props> = ({ onToast, onActionSuccess, onOpe
                     <Pressable
                       onPress={() => {
                         payBill(b.id);
-                        onActionSuccess('happy');
-                        onToast(`Marked ${b.name} paid`);
+                        if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                        triggerFeedback({ title: 'Bill marked paid', subtitle: `${b.name} · ${peso(b.amount)}`, kind: 'success' });
                       }}
-                      hitSlop={8}
+                      hitSlop={6}
+                      style={({ pressed }) => pressed && styles.pressed}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Mark ${b.name} as paid`}
                     >
-                      <Text style={styles.emeraldAction}>Pay</Text>
+                      <Text style={styles.actionLink}>Pay</Text>
                     </Pressable>
                   </View>
                 );
               })}
             </View>
-          </>
-        )}
-
-        {/* 3. LOANS */}
-        {sub === 'loans' && (
-          <>
-            <Pressable
-              onPress={() => setFormOpen(formOpen === 'loan' ? null : 'loan')}
-              style={[styles.hairlineBtn, { alignSelf: 'flex-start', marginBottom: 14 }, formOpen === 'loan' && styles.hairlineBtnOn]}
-            >
-              <Text style={[styles.hairlineBtnTxt, formOpen === 'loan' && styles.hairlineBtnTxtOn]}>
-                {formOpen === 'loan' ? 'Close' : '+ Add Loan'}
-              </Text>
-            </Pressable>
-
-            {formOpen === 'loan' && (
-              <View style={styles.formBox}>
-                <View style={styles.chipRow}>
-                  {([
-                    ['owed', 'Owed to me'],
-                    ['owe', 'I owe'],
-                    ['installment', 'Installment'],
-                  ] as const).map(([k, l]) => (
-                    <Pressable key={k} onPress={() => setLoanDir(k)} style={[styles.chip, loanDir === k && styles.chipOn]}>
-                      <Text style={[styles.chipTxt, loanDir === k && styles.chipTxtOn]}>{l}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <TextInput
-                  value={inputA}
-                  onChangeText={setInputA}
-                  placeholder="Name or lender (e.g. Mark, SPayLater)"
-                  placeholderTextColor={C.ink3}
-                  style={[styles.input, { marginTop: 10 }, webNoOutline]}
-                />
-                <View style={styles.formRow}>
-                  <TextInput
-                    value={inputB}
-                    onChangeText={setInputB}
-                    keyboardType="decimal-pad"
-                    placeholder="Total (₱)"
-                    placeholderTextColor={C.ink3}
-                    style={[styles.input, { flex: 1 }, webNoOutline]}
-                  />
-                  {loanDir === 'installment' && (
-                    <TextInput
-                      value={inputC}
-                      onChangeText={setInputC}
-                      keyboardType="number-pad"
-                      placeholder="Mos"
-                      placeholderTextColor={C.ink3}
-                      style={[styles.input, { width: 62 }, webNoOutline]}
-                    />
-                  )}
-                  <Pressable
-                    onPress={() => {
-                      const amt = parseFloat(inputB.replace(/,/g, ''));
-                      if (!inputA.trim() || !amt) return;
-                      const cnt = Math.max(2, parseInt(inputC, 10) || 3);
-                      addLoan({
-                        direction: loanDir === 'owed' ? 'owed' : 'owe',
-                        kind: loanDir === 'installment' ? 'installment' : 'personal',
-                        person: inputA.trim(),
-                        principal: amt,
-                        paid: 0,
-                        dueDate: new Date(Date.now() + 14 * 86400000).toISOString(),
-                        installment:
-                          loanDir === 'installment'
-                            ? { count: cnt, paidCount: 0, amountEach: Math.round(amt / cnt) }
-                            : undefined,
-                      });
-                      resetForm();
-                      onToast(`Saved loan with ${inputA.trim()}`);
-                    }}
-                    style={styles.ctaBtn}
-                  >
-                    <Text style={styles.ctaTxt}>Save</Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-
-            {activeLoans.length === 0 ? (
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyTxt}>No active loans or installments.</Text>
-              </View>
-            ) : (
-              <View style={styles.sectionBlock}>
-                {activeLoans.map((l, idx) => {
-                  const rem = Math.max(0, l.principal - l.paid);
-                  const step = l.installment ? l.installment.amountEach : rem;
-                  return (
-                    <View key={l.id} style={[styles.listRow, idx > 0 && styles.rowDiv]}>
-                      <View style={styles.iconCircle}>
-                        <ArepIcon name="users" size={17} color={l.direction === 'owed' ? C.accent : C.ink} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.itemTitle}>{l.person}</Text>
-                        <Text style={styles.itemSub}>
-                          {l.installment
-                            ? `${l.installment.paidCount}/${l.installment.count} paid${l.dueDate ? ` · ${dueLabel(l.dueDate)}` : ''}`
-                            : l.direction === 'owed'
-                              ? 'Owes you'
-                              : `You owe${l.dueDate ? ` · ${dueLabel(l.dueDate)}` : ''}`}
-                        </Text>
-                      </View>
-                      <View style={{ alignItems: 'flex-end', gap: 3 }}>
-                        <Text style={[styles.itemAmt, TABULAR, { color: l.direction === 'owed' ? C.accent : C.ink }]}>
-                          {peso(rem)}
-                        </Text>
-                        <Pressable
-                          onPress={() => {
-                            payLoan(l.id, step);
-                            onActionSuccess('happy');
-                            onToast(`Updated ${l.person}`);
-                          }}
-                          hitSlop={6}
-                        >
-                          <Text style={styles.emeraldAction}>
-                            {l.installment ? `Pay ${compactPeso(step)}` : 'Settle'}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </>
-        )}
-
-        {/* 4. GOALS */}
-        {sub === 'goals' && (
-          <>
-            <Pressable
-              onPress={() => setFormOpen(formOpen === 'goal' ? null : 'goal')}
-              style={[styles.hairlineBtn, { alignSelf: 'flex-start', marginBottom: 14 }, formOpen === 'goal' && styles.hairlineBtnOn]}
-            >
-              <Text style={[styles.hairlineBtnTxt, formOpen === 'goal' && styles.hairlineBtnTxtOn]}>
-                {formOpen === 'goal' ? 'Close' : '+ New Goal'}
-              </Text>
-            </Pressable>
-
-            {formOpen === 'goal' && (
-              <View style={styles.formBox}>
-                <TextInput
-                  value={inputA}
-                  onChangeText={setInputA}
-                  placeholder="Goal name (e.g. New phone)"
-                  placeholderTextColor={C.ink3}
-                  style={[styles.input, webNoOutline]}
-                />
-                <View style={styles.formRow}>
-                  <TextInput
-                    value={inputB}
-                    onChangeText={setInputB}
-                    keyboardType="decimal-pad"
-                    placeholder="Target (₱)"
-                    placeholderTextColor={C.ink3}
-                    style={[styles.input, { flex: 1 }, webNoOutline]}
-                  />
-                  <Pressable
-                    onPress={() => {
-                      const t = parseFloat(inputB.replace(/,/g, ''));
-                      if (!inputA.trim() || !t) return;
-                      addGoal({ name: inputA.trim(), emoji: 'target', target: t, saved: 0 });
-                      resetForm();
-                      onToast(`Goal added: ${inputA.trim()}`);
-                    }}
-                    style={styles.ctaBtn}
-                  >
-                    <Text style={styles.ctaTxt}>Create</Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-
-            <View style={styles.sectionBlock}>
-              {goals.map((g, idx) => {
-                const pct = Math.min(100, Math.round((g.saved / Math.max(1, g.target)) * 100));
-                return (
-                  <View key={g.id} style={[styles.goalRow, idx > 0 && styles.rowDiv]}>
-                    <View style={styles.rowBetween}>
-                      <Text style={styles.itemTitle}>{g.name}</Text>
-                      <Text style={[styles.goalPct, TABULAR]}>{pct}%</Text>
-                    </View>
-                    <Text style={[styles.itemSub, TABULAR, { marginTop: 2 }]}>
-                      {peso(g.saved)} of {peso(g.target)}
-                    </Text>
-                    <View style={styles.track}>
-                      <View style={[styles.fill, { width: `${pct}%` }]} />
-                    </View>
-                    <View style={[styles.btnRow, { marginTop: 12 }]}>
-                      {[100, 250, 500].map((amt) => (
-                        <Pressable
-                          key={amt}
-                          onPress={() => {
-                            contributeGoal(g.id, amt, wallets[0]?.id);
-                            Haptics.selectionAsync().catch(() => {});
-                            onActionSuccess('celebrating');
-                            onToast(`Added ${peso(amt)} to ${g.name}`);
-                          }}
-                          style={styles.hairlineBtn}
-                        >
-                          <Text style={[styles.hairlineBtnTxt, TABULAR]}>+₱{amt}</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          </>
-        )}
+          )}
+        </View>
       </ScrollView>
+
+      {/* ADD LOAN SHEET */}
+      <Sheet
+        visible={loanOpen}
+        onClose={() => setLoanOpen(false)}
+        title="Add loan or IOU"
+        subtitle="Track money lent, borrowed, or installments"
+      >
+        <View style={styles.segRow}>
+          {([
+            ['owed', 'Owed to me'],
+            ['owe', 'I owe'],
+            ['installment', 'Installment'],
+          ] as const).map(([k, lbl]) => {
+            const on = loanDir === k;
+            return (
+              <Pressable
+                key={k}
+                onPress={() => setLoanDir(k)}
+                style={[styles.segBtn, on && styles.segBtnOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+              >
+                <Text style={[styles.segTxt, on && styles.segTxtOn]}>{lbl}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.fieldKicker, { marginTop: 14 }]}>Person or lender</Text>
+        <TextInput
+          value={loanPerson}
+          onChangeText={setLoanPerson}
+          placeholder="e.g. Alex, SPayLater, BillEase"
+          placeholderTextColor={C.ink3}
+          style={[styles.input, webNoOutline]}
+        />
+
+        <View style={styles.rowTwo}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.fieldKicker, { marginTop: 14 }]}>Total amount (₱)</Text>
+            <TextInput
+              value={loanAmt}
+              onChangeText={setLoanAmt}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
+              placeholderTextColor={C.ink3}
+              style={[styles.input, TABULAR, webNoOutline]}
+            />
+          </View>
+          {loanDir === 'installment' && (
+            <View style={{ width: 96 }}>
+              <Text style={[styles.fieldKicker, { marginTop: 14 }]}>Months</Text>
+              <TextInput
+                value={loanMonths}
+                onChangeText={setLoanMonths}
+                keyboardType="number-pad"
+                placeholder="3"
+                placeholderTextColor={C.ink3}
+                style={[styles.input, TABULAR, webNoOutline]}
+              />
+            </View>
+          )}
+        </View>
+
+        <Pressable
+          onPress={handleCreateLoan}
+          style={({ pressed }) => [styles.primarySheetBtn, pressed && styles.primarySheetBtnPressed]}
+          accessibilityRole="button"
+        >
+          <Text style={styles.primarySheetBtnTxt}>Save loan</Text>
+        </Pressable>
+      </Sheet>
+
+      {/* ADD BILL OR SUBSCRIPTION SHEET */}
+      <Sheet
+        visible={!!recurringOpen}
+        onClose={() => setRecurringOpen(null)}
+        title={recurringOpen === 'sub' ? 'Add subscription' : 'Add monthly bill'}
+        subtitle="Stay ahead of upcoming due dates"
+      >
+        <Text style={styles.fieldKicker}>Name</Text>
+        <TextInput
+          value={recName}
+          onChangeText={setRecName}
+          placeholder={recurringOpen === 'sub' ? 'e.g. Spotify, Netflix, iCloud+' : 'e.g. Meralco, WiFi, Rent'}
+          placeholderTextColor={C.ink3}
+          style={[styles.input, webNoOutline]}
+        />
+
+        <View style={styles.rowTwo}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.fieldKicker, { marginTop: 14 }]}>Amount (₱)</Text>
+            <TextInput
+              value={recAmt}
+              onChangeText={setRecAmt}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
+              placeholderTextColor={C.ink3}
+              style={[styles.input, TABULAR, webNoOutline]}
+            />
+          </View>
+          <View style={{ width: 96 }}>
+            <Text style={[styles.fieldKicker, { marginTop: 14 }]}>Due day</Text>
+            <TextInput
+              value={recDay}
+              onChangeText={setRecDay}
+              keyboardType="number-pad"
+              placeholder="15"
+              placeholderTextColor={C.ink3}
+              style={[styles.input, TABULAR, webNoOutline]}
+            />
+          </View>
+        </View>
+
+        <Pressable
+          onPress={handleCreateRecurring}
+          style={({ pressed }) => [styles.primarySheetBtn, pressed && styles.primarySheetBtnPressed]}
+          accessibilityRole="button"
+        >
+          <Text style={styles.primarySheetBtnTxt}>
+            {recurringOpen === 'sub' ? 'Save subscription' : 'Save bill'}
+          </Text>
+        </Pressable>
+      </Sheet>
     </View>
   );
 };
@@ -656,123 +596,183 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 22,
     paddingTop: 10,
-    paddingBottom: 10,
+    paddingBottom: 8,
   },
-  topAction: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  topActionBtn: { paddingVertical: 6, paddingHorizontal: 2 },
+  topActionBtnPressed: { opacity: 0.6 },
   topActionTxt: { fontFamily: F.semi, fontSize: 13.5, color: C.ink },
-  tabRow: {
+  scroll: { paddingHorizontal: 20, paddingBottom: 112 },
+
+  summaryBlock: { paddingTop: 6, paddingBottom: 14 },
+  summaryEyebrow: { fontFamily: F.medium, fontSize: 13, color: C.ink2 },
+  summaryAmount: { fontFamily: F.bold, fontSize: 34, lineHeight: 40, color: C.ink, letterSpacing: -1.0, marginTop: 2 },
+  summaryMeta: { fontFamily: F.regular, fontSize: 12.5, color: C.ink3, marginTop: 2 },
+
+  addPrimaryBtn: {
     flexDirection: 'row',
-    paddingHorizontal: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: C.accent,
+    paddingVertical: 14,
+    borderRadius: 15,
+    marginBottom: 18,
+  },
+  addPrimaryBtnPressed: { backgroundColor: C.accentDeep },
+  addSecondaryBtn: {
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+  },
+  addSecondaryBtnPressed: { backgroundColor: C.mist },
+  addPrimaryTxt: { fontFamily: F.bold, fontSize: 14.5, color: '#FFFFFF' },
+  addSecondaryTxt: { color: C.ink },
+
+  filterTabs: {
+    flexDirection: 'row',
     borderBottomWidth: 1,
     borderBottomColor: C.border,
-    marginBottom: 16,
-    gap: 24,
+    gap: 22,
+    marginBottom: 14,
   },
-  tabBtn: {
+  filterTab: {
     paddingVertical: 10,
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
     marginBottom: -1,
   },
-  tabBtnOn: {
-    borderBottomColor: C.accent,
+  filterTabOn: { borderBottomColor: C.accent },
+  filterTabTxt: { fontFamily: F.medium, fontSize: 13.5, color: C.ink3 },
+  filterTabTxtOn: { fontFamily: F.bold, color: C.ink },
+
+  walletList: { gap: 10 },
+  walletCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 18,
+    padding: 15,
   },
-  tabTxt: { fontFamily: F.medium, fontSize: 14, color: C.ink3 },
-  tabTxtOn: { fontFamily: F.bold, color: C.ink },
-  scroll: { paddingHorizontal: 22, paddingBottom: 108 },
-  summaryStrip: {
+  walletName: { fontFamily: F.semi, fontSize: 15.5, lineHeight: 20, color: C.ink, flexShrink: 1 },
+  walletType: { fontFamily: F.regular, fontSize: 12.5, color: C.ink2, marginTop: 2 },
+  walletCardPressed: { opacity: 0.68 },
+  walletRight: { alignItems: 'flex-end' },
+  walletBal: { fontFamily: F.bold, fontSize: 16.5, lineHeight: 21, color: C.ink },
+  pressed: { opacity: 0.55 },
+
+  emptyCard: {
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 20,
+    padding: 20,
+  },
+  emptyTitle: { fontFamily: F.semi, fontSize: 15.5, color: C.ink },
+  emptySub: { fontFamily: F.regular, fontSize: 13.5, lineHeight: 19.5, color: C.ink2, marginTop: 4 },
+  emptyResetBtn: {
+    marginTop: 12,
+    alignSelf: 'flex-start',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: C.mist,
+  },
+  emptyResetTxt: { fontFamily: F.semi, fontSize: 12.5, color: C.ink },
+
+  section: { marginTop: 26 },
+  secHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: C.border,
-    marginBottom: 4,
+    marginBottom: 12,
+    paddingHorizontal: 2,
   },
-  summaryLbl: { fontFamily: F.medium, fontSize: 12.5, color: C.ink2 },
-  summaryVal: { fontFamily: F.bold, fontSize: 24, color: C.ink, letterSpacing: -0.6, marginTop: 2 },
-  btnRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  hairlineBtn: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: C.bg,
-    borderWidth: 1,
-    borderColor: C.border,
-  },
-  hairlineBtnOn: { backgroundColor: C.obsidian, borderColor: C.obsidian },
-  hairlineBtnTxt: { fontFamily: F.semi, fontSize: 12.5, color: C.ink },
-  hairlineBtnTxtOn: { color: '#FFFFFF' },
-  formBox: {
-    backgroundColor: C.mist,
-    borderRadius: 14,
-    padding: 14,
-    marginVertical: 12,
-  },
-  formLbl: { fontFamily: F.semi, fontSize: 11, color: C.ink2, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 },
-  chipRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  chip: {
+  secTitle: { fontFamily: F.bold, fontSize: 18, lineHeight: 23, color: C.ink, letterSpacing: -0.25 },
+  secSub: { fontFamily: F.regular, fontSize: 12.5, color: C.ink3, marginTop: 1 },
+  secAddBtn: {
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 10,
-    backgroundColor: C.bg,
+    backgroundColor: C.accentTint,
+  },
+  secAddTxt: { fontFamily: F.semi, fontSize: 12.5, color: C.accentDeep },
+
+  compactEmpty: {
     borderWidth: 1,
     borderColor: C.border,
+    borderRadius: 16,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
   },
-  chipOn: { backgroundColor: C.obsidian, borderColor: C.obsidian },
-  chipTxt: { fontFamily: F.medium, fontSize: 12.5, color: C.ink },
-  chipTxtOn: { color: '#FFFFFF' },
-  formRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  input: {
-    backgroundColor: C.bg,
+  compactEmptyTxt: { fontFamily: F.regular, fontSize: 13.5, color: C.ink3 },
+
+  groupCard: {
+    backgroundColor: C.surface,
     borderWidth: 1,
     borderColor: C.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: F.medium,
-    fontSize: 14,
-    color: C.ink,
+    borderRadius: 18,
+    paddingHorizontal: 16,
   },
-  ctaBtn: { backgroundColor: C.accent, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10 },
-  ctaTxt: { fontFamily: F.semi, fontSize: 13.5, color: '#FFFFFF' },
-  secLbl: { fontFamily: F.bold, fontSize: 11, color: C.ink3, letterSpacing: 0.9, marginBottom: 4 },
-  sectionBlock: { borderTopWidth: 1, borderTopColor: C.border },
-  listRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   rowDiv: { borderTopWidth: 1, borderTopColor: C.border },
-  iconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: C.mist,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   itemTitle: { fontFamily: F.semi, fontSize: 15, color: C.ink },
   itemSub: { fontFamily: F.regular, fontSize: 12.5, color: C.ink2, marginTop: 2 },
   itemAmt: { fontFamily: F.bold, fontSize: 15.5, color: C.ink },
-  link: { fontFamily: F.semi, fontSize: 12, color: C.ink2 },
-  miniInput: {
-    width: 84,
-    backgroundColor: C.bg,
+  inlineActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  actionLink: { fontFamily: F.bold, fontSize: 13, color: C.accentDeep },
+  mutedLink: { fontFamily: F.medium, fontSize: 12.5, color: C.ink3 },
+
+  /* Sheet Form Controls */
+  fieldKicker: {
+    fontFamily: F.semi,
+    fontSize: 11.5,
+    color: C.ink2,
+    letterSpacing: 0.2,
+    marginBottom: 8,
+  },
+  segRow: {
+    flexDirection: 'row',
+    backgroundColor: C.mist,
+    borderRadius: 12,
+    padding: 3,
+    gap: 3,
+  },
+  segBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 9,
+    alignItems: 'center',
+  },
+  segBtnOn: {
+    backgroundColor: C.obsidian,
+  },
+  segTxt: { fontFamily: F.semi, fontSize: 12.5, color: C.ink2 },
+  segTxtOn: { color: '#FFFFFF' },
+
+  input: {
+    backgroundColor: C.mist,
     borderWidth: 1,
     borderColor: C.border,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    fontFamily: F.semi,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    fontFamily: F.medium,
+    fontSize: 15,
     color: C.ink,
   },
-  miniCta: { backgroundColor: C.accent, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 8 },
-  miniCtaTxt: { fontFamily: F.semi, fontSize: 12, color: '#FFFFFF' },
-  inlineActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  emeraldAction: { fontFamily: F.bold, fontSize: 13, color: C.accent },
-  mutedAction: { fontFamily: F.medium, fontSize: 12.5, color: C.ink3 },
-  goalRow: { paddingVertical: 15 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  goalPct: { fontFamily: F.bold, fontSize: 14.5, color: C.accent },
-  track: { height: 5, borderRadius: 3, backgroundColor: C.recessed, overflow: 'hidden', marginTop: 10 },
-  fill: { height: 5, borderRadius: 3, backgroundColor: C.accent },
-  emptyState: { paddingVertical: 32, alignItems: 'center' },
-  emptyTxt: { fontFamily: F.medium, fontSize: 14, color: C.ink3 },
+  rowTwo: { flexDirection: 'row', gap: 10 },
+  primarySheetBtn: {
+    marginTop: 20,
+    backgroundColor: C.accent,
+    paddingVertical: 15,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primarySheetBtnPressed: { backgroundColor: C.accentDeep },
+  primarySheetBtnTxt: { fontFamily: F.bold, fontSize: 15, color: '#FFFFFF' },
 });

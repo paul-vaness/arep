@@ -2,13 +2,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { brain } from '../ai/nlp';
-import { buildDemo } from '../data/seed';
+import { DEFAULT_PET } from '../components/EggyPet';
+import { createEmptyState, EMPTY_PROFILE, slugifyWalletKey } from '../data/seed';
 import type {
   Bill,
   Budget,
   Category,
   Correction,
+  EggyPetConfig,
   ExpenseCategory,
+  FeedbackToast,
   Goal,
   HighlightKey,
   Loan,
@@ -18,10 +21,29 @@ import type {
   UserProfile,
   Wallet,
 } from '../types';
-import { addCycle, uid } from '../utils/format';
+import { addCycle, peso, uid } from '../utils/format';
+
+export interface TransferPayload {
+  fromWalletId: string;
+  toWalletId: string;
+  amount: number;
+  note?: string;
+  date?: string;
+  source?: Transaction['source'];
+}
+
+export interface OnboardingPayload {
+  profile: Partial<UserProfile>;
+  wallets: Array<Omit<Wallet, 'id'>>;
+}
 
 export interface PipState {
+  // Transient (not persisted)
   hydrated: boolean;
+  feedback: FeedbackToast | null;
+  mascotPulse: number;
+
+  // Persisted domain state
   wallets: Wallet[];
   transactions: Transaction[];
   loans: Loan[];
@@ -34,42 +56,67 @@ export interface PipState {
   profile: UserProfile;
   onboarded: boolean;
   inspectMode: boolean;
-  /** True once user resets or seeds. */
-  seeded: boolean;
 
-  // Actions
+  // Achievement & companion telemetry (persisted)
+  petCount: number;
+  customizedPet: boolean;
+  smsCount: number;
+  transferCount: number;
+  billPaidCount: number;
+  loanSettledCount: number;
+
+  // Lifecycle & feedback
   setHydrated: (v: boolean) => void;
   setPersonality: (p: Personality) => void;
   setInspectMode: (v: boolean) => void;
-  completeOnboarding: (opts: {
-    displayName: string;
-    username: string;
-    bio: string;
-    avatarColor: string;
-    monthlyBudget: number;
-    walletKeys: string[];
-    withSampleHistory: boolean;
-  }) => void;
+  triggerFeedback: (payload: Omit<FeedbackToast, 'id'>) => void;
+  clearFeedback: () => void;
+  bumpMascot: () => void;
+
+  // Eggy companion & telemetry actions
+  updatePet: (patch: Partial<EggyPetConfig>) => void;
+  recordPetTap: () => void;
+  recordSmsParsed: () => void;
+
+  // Onboarding & reset
+  completeOnboarding: (payload: OnboardingPayload) => void;
   resetOnboarding: () => void;
+  resetAllData: () => void;
+
+  // Profile
   updateProfile: (patch: Partial<UserProfile>) => void;
+  togglePinnedBadge: (badgeId: string) => void;
+  /** Alias for togglePinnedBadge */
   togglePinBadge: (badgeId: string) => void;
+  addHighlight: (text: string) => void;
+  removeHighlight: (text: string) => void;
   togglePinHighlight: (key: HighlightKey) => void;
-  resetDemo: () => void;
-  startFresh: () => void;
 
-  // Wallets
-  addWallet: (w: Omit<Wallet, 'id'>) => Wallet;
-  updateWalletBalance: (id: string, balance: number) => void;
+  // Wallets (full custom CRUD)
+  addWallet: (wallet: Omit<Wallet, 'id'>) => Wallet;
+  updateWallet: (id: string, patch: Partial<Omit<Wallet, 'id'>>) => void;
   deleteWallet: (id: string) => void;
+  setWalletBalance: (id: string, balance: number) => void;
+  /** Alias for setWalletBalance */
+  updateWalletBalance: (id: string, balance: number) => void;
 
-  // Transactions
+  // Transactions & transfers
   addTransaction: (t: Omit<Transaction, 'id'>) => { tx: Transaction; duplicate?: boolean };
+  transferBetweenWallets: (
+    fromOrPayload: string | TransferPayload,
+    toWalletId?: string,
+    amount?: number,
+    note?: string,
+  ) => Transaction | null;
   deleteTransaction: (id: string) => void;
+  updateTransactionCategory: (txId: string, category: Category) => void;
+  /** Alias for updateTransactionCategory */
   correctTransactionCategory: (txId: string, category: Category) => void;
 
   // Loans / Utang
   addLoan: (l: Omit<Loan, 'id' | 'createdAt' | 'settled'>, walletId?: string) => Loan;
   payLoan: (loanId: string, amount: number, walletId?: string) => void;
+  settleLoan: (loanId: string, walletId?: string) => void;
   deleteLoan: (loanId: string) => void;
 
   // Subscriptions
@@ -92,18 +139,36 @@ export interface PipState {
   deleteGoal: (goalId: string) => void;
 }
 
-const initialDemo = buildDemo();
+let feedbackSeq = 0;
 
-const DEFAULT_PROFILE: UserProfile = {
-  displayName: 'Paul Ramos',
-  username: 'paulramos',
-  bio: 'Saving smart every month',
-  avatarColor: '#00B86B',
-  pinnedBadges: ['streak_7', 'zero_spend', 'smart_saver'],
-  pinnedHighlights: ['top_spot', 'monthly_goal'],
-};
+function round2(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100) / 100;
+}
 
-function applyTxToWallets(wallets: Wallet[], tx: Pick<Transaction, 'kind' | 'amount' | 'walletId' | 'toWalletId'>, dir: 1 | -1): Wallet[] {
+function sanitizeHandle(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw.replace(/^@+/, '').replace(/\s+/g, '').toLowerCase().trim();
+}
+
+function normalizeWallet(w: Omit<Wallet, 'id'>, id: string): Wallet {
+  const name = (w.name || 'Wallet').trim();
+  return {
+    id,
+    key: w.key ? slugifyWalletKey(w.key) : slugifyWalletKey(name),
+    name,
+    type: w.type ?? 'ewallet',
+    balance: round2(Number(w.balance) || 0),
+    color: w.color || '#00B86B',
+    isCustom: w.isCustom,
+  };
+}
+
+function applyTxToWallets(
+  wallets: Wallet[],
+  tx: Pick<Transaction, 'kind' | 'amount' | 'walletId' | 'toWalletId'>,
+  dir: 1 | -1,
+): Wallet[] {
   return wallets.map((w) => {
     if (tx.kind === 'expense' && w.id === tx.walletId) {
       return { ...w, balance: round2(w.balance - dir * tx.amount) };
@@ -119,171 +184,52 @@ function applyTxToWallets(wallets: Wallet[], tx: Pick<Transaction, 'kind' | 'amo
   });
 }
 
-function round2(n: number) {
-  return Math.round(n * 100) / 100;
+function normalizeProfile(patch: Partial<UserProfile>, base: UserProfile = EMPTY_PROFILE): UserProfile {
+  const merged: UserProfile = {
+    ...EMPTY_PROFILE,
+    ...base,
+    ...patch,
+  };
+  const mergedPet: EggyPetConfig = merged.pet
+    ? { ...DEFAULT_PET, ...merged.pet }
+    : { ...DEFAULT_PET };
+  return {
+    name: (merged.name ?? '').trim(),
+    handle: sanitizeHandle(merged.handle),
+    bio: (merged.bio ?? '').trim(),
+    avatarId: merged.avatarId || 'shiba',
+    photoUri: merged.photoUri && merged.photoUri.trim() ? merged.photoUri.trim() : undefined,
+    pet: mergedPet,
+    cardTheme: merged.cardTheme || 'obsidian',
+    monthlyBudget: Math.max(0, round2(Number(merged.monthlyBudget) || 0)),
+    primaryGoal: (merged.primaryGoal ?? '').trim(),
+    pinnedBadges: Array.isArray(merged.pinnedBadges) ? merged.pinnedBadges : [],
+    highlights: Array.isArray(merged.highlights) ? merged.highlights : [],
+    pinnedHighlights: Array.isArray(merged.pinnedHighlights) ? merged.pinnedHighlights : undefined,
+  };
 }
+
+const initialEmpty = createEmptyState();
 
 export const usePipStore = create<PipState>()(
   persist(
-    (set, get) => ({
-      hydrated: false,
-      ...initialDemo,
-      corrections: [],
-      personality: 'chill',
-      profile: DEFAULT_PROFILE,
-      onboarded: false,
-      inspectMode: false,
-      seeded: true,
-
-      setHydrated: (v) => set({ hydrated: v }),
-      setPersonality: (personality) => set({ personality }),
-      setInspectMode: (inspectMode) => set({ inspectMode }),
-      resetOnboarding: () => set({ onboarded: false }),
-      completeOnboarding: ({ displayName, username, bio, avatarColor, monthlyBudget, walletKeys, withSampleHistory }) => {
-        const cleanUser = username.replace(/^@+/, '').replace(/\s+/g, '').toLowerCase() || 'arepuser';
-        const nextProfile: UserProfile = {
-          ...get().profile,
-          displayName: displayName.trim() || 'Arep User',
-          username: cleanUser,
-          bio: bio.trim() || 'Staying on top of every peso',
-          avatarColor,
-        };
-        if (withSampleHistory) {
-          const d = buildDemo();
-          brain.loadCorrections([]);
-          const scale = monthlyBudget > 0 ? monthlyBudget / 24700 : 1;
-          set({
-            ...d,
-            budgets: d.budgets.map((b) => ({ ...b, limit: Math.max(300, Math.round((b.limit * scale) / 50) * 50) })),
-            profile: nextProfile,
-            onboarded: true,
-            seeded: true,
-            corrections: [],
-          });
-          return;
-        }
-        const presetMap: Record<string, { name: string; type: Wallet['type']; color: string }> = {
-          gcash: { name: 'GCash', type: 'ewallet', color: '#0D101B' },
-          maya: { name: 'Maya', type: 'ewallet', color: '#00B86B' },
-          bpi: { name: 'BPI', type: 'bank', color: '#B91C1C' },
-          bdo: { name: 'BDO', type: 'bank', color: '#1D4ED8' },
-          gotyme: { name: 'GoTyme', type: 'bank', color: '#4F46E5' },
-          cash: { name: 'Cash', type: 'cash', color: '#475569' },
-        };
-        const chosen = walletKeys.length > 0 ? walletKeys : ['gcash', 'cash'];
-        const nextWallets: Wallet[] = chosen.map((k) => {
-          const p = presetMap[k] ?? { name: k.toUpperCase(), type: 'ewallet' as const, color: '#00B86B' };
-          return { id: `w_${k}`, key: k, name: p.name, type: p.type, balance: 0, color: p.color };
-        });
-        const total = Math.max(3000, monthlyBudget || 12000);
-        brain.loadCorrections([]);
-        set({
-          wallets: nextWallets,
-          transactions: [],
-          loans: [],
-          subscriptions: [],
-          bills: [],
-          goals: [{ id: uid('goal'), name: nextProfile.bio || 'Savings Goal', emoji: 'target', target: total, saved: 0 }],
-          budgets: [
-            { category: 'Food', limit: Math.round(total * 0.35) },
-            { category: 'Transport', limit: Math.round(total * 0.15) },
-            { category: 'Bills', limit: Math.round(total * 0.25) },
-            { category: 'Shopping', limit: Math.round(total * 0.15) },
-            { category: 'Entertainment', limit: Math.round(total * 0.1) },
-          ],
-          corrections: [],
-          profile: nextProfile,
-          onboarded: true,
-          seeded: false,
-        });
-      },
-      updateProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
-      togglePinBadge: (badgeId) =>
+    (set, get) => {
+      const toggleBadgeImpl = (badgeId: string) =>
         set((s) => {
-          const cur = s.profile.pinnedBadges;
+          const cur = s.profile.pinnedBadges ?? [];
           if (cur.includes(badgeId)) {
             return { profile: { ...s.profile, pinnedBadges: cur.filter((x) => x !== badgeId) } };
           }
           const next = cur.length >= 3 ? [...cur.slice(1), badgeId] : [...cur, badgeId];
           return { profile: { ...s.profile, pinnedBadges: next } };
-        }),
-      togglePinHighlight: (key) =>
-        set((s) => {
-          const cur = s.profile.pinnedHighlights;
-          if (cur.includes(key)) {
-            if (cur.length <= 1) return s;
-            return { profile: { ...s.profile, pinnedHighlights: cur.filter((x) => x !== key) } };
-          }
-          const next = cur.length >= 2 ? [cur[1], key] : [...cur, key];
-          return { profile: { ...s.profile, pinnedHighlights: next } };
-        }),
-
-      resetDemo: () => {
-        const d = buildDemo();
-        brain.loadCorrections([]);
-        set({ ...d, corrections: [], seeded: true });
-      },
-
-      startFresh: () => {
-        brain.loadCorrections([]);
-        set({
-          wallets: [
-            { id: 'w_gcash', key: 'gcash', name: 'GCash', type: 'ewallet', balance: 0, color: '#1F6BFF' },
-            { id: 'w_cash', key: 'cash', name: 'Cash', type: 'cash', balance: 0, color: '#7CB342' },
-          ],
-          transactions: [],
-          loans: [],
-          subscriptions: [],
-          bills: [],
-          budgets: [
-            { category: 'Food', limit: 6000 },
-            { category: 'Transport', limit: 1500 },
-            { category: 'Bills', limit: 3000 },
-            { category: 'Shopping', limit: 1500 },
-          ],
-          goals: [],
-          corrections: [],
-          seeded: false,
         });
-      },
 
-      addWallet: (w) => {
-        const wallet: Wallet = { ...w, id: uid('w') };
-        set((s) => ({ wallets: [...s.wallets, wallet] }));
-        return wallet;
-      },
-
-      updateWalletBalance: (id, balance) =>
-        set((s) => ({ wallets: s.wallets.map((w) => (w.id === id ? { ...w, balance: round2(balance) } : w)) })),
-
-      deleteWallet: (id) => set((s) => ({ wallets: s.wallets.filter((w) => w.id !== id) })),
-
-      addTransaction: (t) => {
-        const state = get();
-        // Deduplicate SMS / bank imports by reference number
-        if (t.refNo) {
-          const dup = state.transactions.find((x) => x.refNo && x.refNo === t.refNo);
-          if (dup) return { tx: dup, duplicate: true };
-        }
-        const tx: Transaction = { ...t, id: uid('tx') };
+      const setBalanceImpl = (id: string, balance: number) =>
         set((s) => ({
-          transactions: [tx, ...s.transactions].sort((a, b) => b.date.localeCompare(a.date)),
-          wallets: applyTxToWallets(s.wallets, tx, 1),
+          wallets: s.wallets.map((w) => (w.id === id ? { ...w, balance: round2(balance) } : w)),
         }));
-        return { tx };
-      },
 
-      deleteTransaction: (id) =>
-        set((s) => {
-          const target = s.transactions.find((t) => t.id === id);
-          if (!target) return s;
-          return {
-            transactions: s.transactions.filter((t) => t.id !== id),
-            wallets: applyTxToWallets(s.wallets, target, -1),
-          };
-        }),
-
-      correctTransactionCategory: (txId, category) => {
+      const updateCategoryImpl = (txId: string, category: Category) => {
         const state = get();
         const tx = state.transactions.find((t) => t.id === txId);
         if (!tx) return;
@@ -295,186 +241,559 @@ export const usePipStore = create<PipState>()(
         set({
           transactions: state.transactions.map((t) => (t.id === txId ? { ...t, category } : t)),
           corrections: newCorrections,
+          mascotPulse: state.mascotPulse + 1,
         });
-      },
+      };
 
-      addLoan: (l, walletId) => {
-        const loan: Loan = {
-          ...l,
-          id: uid('loan'),
-          createdAt: new Date().toISOString(),
-          settled: l.paid >= l.principal,
-        };
-        set((s) => {
-          let wallets = s.wallets;
-          let transactions = s.transactions;
-          const wid = walletId ?? s.wallets[0]?.id;
-          if (wid && l.kind === 'personal') {
-            const tx: Transaction = {
-              id: uid('tx'),
-              kind: l.direction === 'owed' ? 'expense' : 'income',
-              amount: l.principal,
-              category: 'Utang',
-              merchant: l.direction === 'owed' ? `Lent to ${l.person}` : `Borrowed from ${l.person}`,
-              person: l.person,
-              note: l.note,
-              walletId: wid,
-              date: new Date().toISOString(),
-              source: 'nlp',
-              loanId: loan.id,
+      return {
+        // Transient
+        hydrated: false,
+        feedback: null,
+        mascotPulse: 0,
+
+        // Clean empty defaults
+        ...initialEmpty,
+        profile: normalizeProfile(initialEmpty.profile),
+        personality: 'chill',
+        inspectMode: false,
+        petCount: 0,
+        customizedPet: false,
+        smsCount: 0,
+        transferCount: 0,
+        billPaidCount: 0,
+        loanSettledCount: 0,
+
+        setHydrated: (v) => set({ hydrated: v }),
+        setPersonality: (personality) => set({ personality }),
+        setInspectMode: (inspectMode) => set({ inspectMode }),
+
+        triggerFeedback: (payload) => {
+          feedbackSeq += 1;
+          set({
+            feedback: {
+              id: Date.now() * 1000 + (feedbackSeq % 1000),
+              title: payload.title,
+              subtitle: payload.subtitle,
+              kind: payload.kind ?? 'success',
+            },
+          });
+        },
+        clearFeedback: () => set({ feedback: null }),
+        bumpMascot: () => set((s) => ({ mascotPulse: s.mascotPulse + 1 })),
+
+        updatePet: (patch) =>
+          set((s) => ({
+            profile: {
+              ...s.profile,
+              pet: {
+                ...(s.profile.pet ?? DEFAULT_PET),
+                ...patch,
+              },
+            },
+            customizedPet: true,
+            mascotPulse: s.mascotPulse + 1,
+          })),
+
+        recordPetTap: () => set((s) => ({ petCount: s.petCount + 1 })),
+        recordSmsParsed: () => set((s) => ({ smsCount: s.smsCount + 1 })),
+
+        completeOnboarding: ({ profile: profilePatch, wallets: rawWallets }) => {
+          const nextProfile = normalizeProfile(profilePatch, EMPTY_PROFILE);
+          const nextWallets: Wallet[] = (rawWallets ?? [])
+            .filter((w) => (w.name ?? '').trim().length > 0)
+            .map((w) => normalizeWallet(w, uid('w')));
+
+          brain.loadCorrections([]);
+          const count = nextWallets.length;
+          feedbackSeq += 1;
+          set((s) => ({
+            wallets: nextWallets,
+            transactions: [],
+            loans: [],
+            subscriptions: [],
+            bills: [],
+            budgets: [],
+            goals: [],
+            corrections: [],
+            profile: nextProfile,
+            onboarded: true,
+            petCount: 0,
+            customizedPet: false,
+            smsCount: 0,
+            transferCount: 0,
+            billPaidCount: 0,
+            loanSettledCount: 0,
+            mascotPulse: s.mascotPulse + 1,
+            feedback: {
+              id: Date.now() * 1000 + (feedbackSeq % 1000),
+              title: nextProfile.name ? `Welcome, ${nextProfile.name.split(' ')[0]}` : 'Welcome to Eggy',
+              subtitle:
+                count > 0
+                  ? `${count} ${count === 1 ? 'account' : 'accounts'} ready`
+                  : 'Your workspace is ready',
+              kind: 'success',
+            },
+          }));
+        },
+
+        resetOnboarding: () => set({ onboarded: false }),
+
+        resetAllData: () => {
+          brain.loadCorrections([]);
+          const fresh = createEmptyState();
+          feedbackSeq += 1;
+          set({
+            ...fresh,
+            profile: normalizeProfile(fresh.profile),
+            personality: 'chill',
+            inspectMode: false,
+            petCount: 0,
+            customizedPet: false,
+            smsCount: 0,
+            transferCount: 0,
+            billPaidCount: 0,
+            loanSettledCount: 0,
+            feedback: {
+              id: Date.now() * 1000 + (feedbackSeq % 1000),
+              title: 'Data cleared',
+              subtitle: 'Fresh start ready',
+              kind: 'info',
+            },
+          });
+        },
+
+        updateProfile: (patch) =>
+          set((s) => ({
+            profile: normalizeProfile(patch, s.profile),
+            mascotPulse: s.mascotPulse + 1,
+          })),
+
+        togglePinnedBadge: toggleBadgeImpl,
+        togglePinBadge: toggleBadgeImpl,
+
+        addHighlight: (text) => {
+          const clean = text.trim();
+          if (!clean) return;
+          set((s) => {
+            const cur = s.profile.highlights ?? [];
+            if (cur.some((h) => h.toLowerCase() === clean.toLowerCase())) return s;
+            return {
+              profile: { ...s.profile, highlights: [...cur, clean].slice(0, 6) },
+              mascotPulse: s.mascotPulse + 1,
             };
-            wallets = applyTxToWallets(wallets, tx, 1);
-            transactions = [tx, ...transactions];
+          });
+        },
+
+        removeHighlight: (text) =>
+          set((s) => ({
+            profile: {
+              ...s.profile,
+              highlights: (s.profile.highlights ?? []).filter((h) => h !== text),
+            },
+          })),
+
+        togglePinHighlight: (key) =>
+          set((s) => {
+            const cur = s.profile.pinnedHighlights ?? [];
+            if (cur.includes(key)) {
+              if (cur.length <= 1) return s;
+              return { profile: { ...s.profile, pinnedHighlights: cur.filter((x) => x !== key) } };
+            }
+            const next = cur.length >= 2 ? [cur[1], key] : [...cur, key];
+            return { profile: { ...s.profile, pinnedHighlights: next } };
+          }),
+
+        // Wallets
+        addWallet: (w) => {
+          const wallet = normalizeWallet(w, uid('w'));
+          set((s) => ({
+            wallets: [...s.wallets, wallet],
+            mascotPulse: s.mascotPulse + 1,
+          }));
+          return wallet;
+        },
+
+        updateWallet: (id, patch) =>
+          set((s) => ({
+            wallets: s.wallets.map((w) => {
+              if (w.id !== id) return w;
+              const nextName = patch.name !== undefined ? patch.name.trim() || w.name : w.name;
+              const nextKey =
+                patch.key !== undefined
+                  ? slugifyWalletKey(patch.key)
+                  : patch.name !== undefined
+                    ? slugifyWalletKey(nextName)
+                    : w.key ?? slugifyWalletKey(w.name);
+              return {
+                ...w,
+                ...patch,
+                name: nextName,
+                key: nextKey,
+                balance: patch.balance !== undefined ? round2(Number(patch.balance) || 0) : w.balance,
+              };
+            }),
+            mascotPulse: s.mascotPulse + 1,
+          })),
+
+        deleteWallet: (id) =>
+          set((s) => ({
+            wallets: s.wallets.filter((w) => w.id !== id),
+          })),
+
+        setWalletBalance: setBalanceImpl,
+        updateWalletBalance: setBalanceImpl,
+
+        // Transactions & Transfers
+        addTransaction: (t) => {
+          const state = get();
+          if (t.refNo) {
+            const dup = state.transactions.find((x) => x.refNo && x.refNo === t.refNo);
+            if (dup) return { tx: dup, duplicate: true };
           }
-          return { loans: [loan, ...s.loans], wallets, transactions };
-        });
-        return loan;
-      },
+          const tx: Transaction = {
+            ...t,
+            id: uid('tx'),
+            amount: round2(Math.abs(Number(t.amount) || 0)),
+          };
+          set((s) => ({
+            transactions: [tx, ...s.transactions].sort((a, b) => b.date.localeCompare(a.date)),
+            wallets: applyTxToWallets(s.wallets, tx, 1),
+            transferCount: s.transferCount + 1,
+            mascotPulse: s.mascotPulse + 1,
+          }));
+          return { tx };
+        },
 
-      payLoan: (loanId, amount, walletId) =>
-        set((s) => {
-          const loan = s.loans.find((l) => l.id === loanId);
-          if (!loan || loan.settled) return s;
-          const remaining = Math.max(0, loan.principal - loan.paid);
-          const payAmt = Math.min(remaining, amount);
-          const nextPaid = round2(loan.paid + payAmt);
-          const settled = nextPaid >= loan.principal - 0.01;
-          const nextInstallment = loan.installment
-            ? { ...loan.installment, paidCount: Math.min(loan.installment.count, loan.installment.paidCount + 1) }
-            : undefined;
-          const nextDue = !settled && loan.dueDate && loan.installment ? addCycle(loan.dueDate, 'monthly') : loan.dueDate;
+        transferBetweenWallets: (fromOrPayload, toIdArg, amountArg, noteArg) => {
+          const payload: TransferPayload =
+            typeof fromOrPayload === 'string'
+              ? {
+                  fromWalletId: fromOrPayload,
+                  toWalletId: toIdArg ?? '',
+                  amount: amountArg ?? 0,
+                  note: noteArg,
+                }
+              : fromOrPayload;
 
-          const wid = walletId ?? s.wallets[0]?.id;
-          let wallets = s.wallets;
-          let transactions = s.transactions;
-          if (wid && payAmt > 0) {
+          const cleanAmount = round2(Math.abs(Number(payload.amount) || 0));
+          if (!payload.fromWalletId || !payload.toWalletId || payload.fromWalletId === payload.toWalletId || cleanAmount <= 0) {
+            return null;
+          }
+
+          const state = get();
+          const fromW = state.wallets.find((w) => w.id === payload.fromWalletId);
+          const toW = state.wallets.find((w) => w.id === payload.toWalletId);
+          if (!fromW || !toW) return null;
+
+          const tx: Transaction = {
+            id: uid('tx'),
+            kind: 'transfer',
+            amount: cleanAmount,
+            category: 'Transfer',
+            merchant: `${fromW.name} to ${toW.name}`,
+            note: payload.note?.trim() || undefined,
+            walletId: fromW.id,
+            toWalletId: toW.id,
+            date: payload.date ?? new Date().toISOString(),
+            source: payload.source ?? 'manual',
+          };
+
+          set((s) => ({
+            transactions: [tx, ...s.transactions].sort((a, b) => b.date.localeCompare(a.date)),
+            wallets: applyTxToWallets(s.wallets, tx, 1),
+            transferCount: s.transferCount + 1,
+            mascotPulse: s.mascotPulse + 1,
+          }));
+          return tx;
+        },
+
+        deleteTransaction: (id) =>
+          set((s) => {
+            const target = s.transactions.find((t) => t.id === id);
+            if (!target) return s;
+            return {
+              transactions: s.transactions.filter((t) => t.id !== id),
+              wallets: applyTxToWallets(s.wallets, target, -1),
+            };
+          }),
+
+        updateTransactionCategory: updateCategoryImpl,
+        correctTransactionCategory: updateCategoryImpl,
+
+        // Loans
+        addLoan: (l, walletId) => {
+          const loan: Loan = {
+            ...l,
+            id: uid('loan'),
+            principal: round2(Math.abs(Number(l.principal) || 0)),
+            paid: round2(Math.max(0, Number(l.paid) || 0)),
+            createdAt: new Date().toISOString(),
+            settled: l.paid >= l.principal,
+          };
+          set((s) => {
+            let wallets = s.wallets;
+            let transactions = s.transactions;
+            const wid = walletId ?? s.wallets[0]?.id;
+            if (wid && l.kind === 'personal' && loan.principal > 0) {
+              const tx: Transaction = {
+                id: uid('tx'),
+                kind: l.direction === 'owed' ? 'expense' : 'income',
+                amount: loan.principal,
+                category: 'Utang',
+                merchant: l.direction === 'owed' ? `Lent to ${l.person}` : `Borrowed from ${l.person}`,
+                person: l.person,
+                note: l.note,
+                walletId: wid,
+                date: new Date().toISOString(),
+                source: 'nlp',
+                loanId: loan.id,
+              };
+              wallets = applyTxToWallets(wallets, tx, 1);
+              transactions = [tx, ...transactions];
+            }
+            return {
+              loans: [loan, ...s.loans],
+              wallets,
+              transactions,
+              mascotPulse: s.mascotPulse + 1,
+            };
+          });
+          return loan;
+        },
+
+        payLoan: (loanId, amount, walletId) =>
+          set((s) => {
+            const loan = s.loans.find((l) => l.id === loanId);
+            if (!loan || loan.settled) return s;
+            const remaining = Math.max(0, loan.principal - loan.paid);
+            const payAmt = round2(Math.min(remaining, Math.max(0, amount)));
+            const nextPaid = round2(loan.paid + payAmt);
+            const settled = nextPaid >= loan.principal - 0.01;
+            const nextInstallment = loan.installment
+              ? { ...loan.installment, paidCount: Math.min(loan.installment.count, loan.installment.paidCount + 1) }
+              : undefined;
+            const nextDue =
+              !settled && loan.dueDate && loan.installment ? addCycle(loan.dueDate, 'monthly') : loan.dueDate;
+
+            const wid = walletId ?? s.wallets[0]?.id;
+            let wallets = s.wallets;
+            let transactions = s.transactions;
+            if (wid && payAmt > 0) {
+              const tx: Transaction = {
+                id: uid('tx'),
+                kind: loan.direction === 'owe' ? 'expense' : 'income',
+                amount: payAmt,
+                category: loan.kind === 'installment' ? 'Bills' : 'Utang',
+                merchant: loan.direction === 'owe' ? `Paid ${loan.person}` : `${loan.person} paid back`,
+                person: loan.person,
+                walletId: wid,
+                date: new Date().toISOString(),
+                source: 'manual',
+                loanId: loan.id,
+              };
+              wallets = applyTxToWallets(wallets, tx, 1);
+              transactions = [tx, ...transactions];
+            }
+            return {
+              loans: s.loans.map((l) =>
+                l.id === loanId
+                  ? { ...l, paid: nextPaid, settled, installment: nextInstallment, dueDate: nextDue }
+                  : l,
+              ),
+              wallets,
+              transactions,
+              loanSettledCount: settled ? s.loanSettledCount + 1 : s.loanSettledCount,
+              mascotPulse: s.mascotPulse + 1,
+            };
+          }),
+
+        settleLoan: (loanId, walletId) => {
+          const loan = get().loans.find((l) => l.id === loanId);
+          if (!loan || loan.settled) return;
+          const remaining = Math.max(0, round2(loan.principal - loan.paid));
+          if (remaining > 0) {
+            get().payLoan(loanId, remaining, walletId);
+          } else {
+            set((s) => ({
+              loans: s.loans.map((l) => (l.id === loanId ? { ...l, settled: true } : l)),
+              loanSettledCount: s.loanSettledCount + 1,
+              mascotPulse: s.mascotPulse + 1,
+            }));
+          }
+        },
+
+        deleteLoan: (loanId) => set((s) => ({ loans: s.loans.filter((l) => l.id !== loanId) })),
+
+        // Subscriptions
+        addSubscription: (sub) => {
+          const created: Subscription = {
+            ...sub,
+            id: uid('sub'),
+            amount: round2(Math.abs(Number(sub.amount) || 0)),
+          };
+          set((s) => ({
+            subscriptions: [created, ...s.subscriptions],
+            mascotPulse: s.mascotPulse + 1,
+          }));
+          return created;
+        },
+
+        paySubscription: (subId) =>
+          set((s) => {
+            const sub = s.subscriptions.find((x) => x.id === subId);
+            if (!sub) return s;
+            const wid = sub.walletId || s.wallets[0]?.id || '';
             const tx: Transaction = {
               id: uid('tx'),
-              kind: loan.direction === 'owe' ? 'expense' : 'income',
-              amount: payAmt,
-              category: loan.kind === 'installment' ? 'Bills' : 'Utang',
-              merchant: loan.direction === 'owe' ? `Paid ${loan.person}` : `${loan.person} paid back`,
-              person: loan.person,
+              kind: 'expense',
+              amount: sub.amount,
+              category: 'Subscriptions',
+              merchant: sub.name,
               walletId: wid,
               date: new Date().toISOString(),
               source: 'manual',
-              loanId: loan.id,
             };
-            wallets = applyTxToWallets(wallets, tx, 1);
-            transactions = [tx, ...transactions];
-          }
-          return {
-            loans: s.loans.map((l) =>
-              l.id === loanId ? { ...l, paid: nextPaid, settled, installment: nextInstallment, dueDate: nextDue } : l,
-            ),
-            wallets,
-            transactions,
+            return {
+              subscriptions: s.subscriptions.map((x) =>
+                x.id === subId
+                  ? { ...x, nextDue: addCycle(x.nextDue, x.cycle), lastUsed: new Date().toISOString() }
+                  : x,
+              ),
+              transactions: [tx, ...s.transactions],
+              wallets: wid ? applyTxToWallets(s.wallets, tx, 1) : s.wallets,
+              mascotPulse: s.mascotPulse + 1,
+            };
+          }),
+
+        toggleSubscription: (subId) =>
+          set((s) => ({
+            subscriptions: s.subscriptions.map((x) => (x.id === subId ? { ...x, active: !x.active } : x)),
+          })),
+
+        deleteSubscription: (subId) =>
+          set((s) => ({ subscriptions: s.subscriptions.filter((x) => x.id !== subId) })),
+
+        // Bills
+        addBill: (b) => {
+          const created: Bill = {
+            ...b,
+            id: uid('bill'),
+            amount: round2(Math.abs(Number(b.amount) || 0)),
           };
-        }),
+          set((s) => ({
+            bills: [created, ...s.bills],
+            mascotPulse: s.mascotPulse + 1,
+          }));
+          return created;
+        },
 
-      deleteLoan: (loanId) => set((s) => ({ loans: s.loans.filter((l) => l.id !== loanId) })),
+        payBill: (billId, amount, walletId) =>
+          set((s) => {
+            const bill = s.bills.find((b) => b.id === billId);
+            if (!bill) return s;
+            const amt = round2(amount ?? bill.amount);
+            const wid = walletId ?? bill.walletId ?? s.wallets[0]?.id ?? '';
+            const tx: Transaction = {
+              id: uid('tx'),
+              kind: 'expense',
+              amount: amt,
+              category: 'Bills',
+              merchant: bill.name,
+              walletId: wid,
+              date: new Date().toISOString(),
+              source: 'manual',
+            };
+            return {
+              bills: s.bills.map((b) =>
+                b.id === billId ? { ...b, amount: amt, lastPaid: new Date().toISOString() } : b,
+              ),
+              transactions: [tx, ...s.transactions],
+              wallets: wid ? applyTxToWallets(s.wallets, tx, 1) : s.wallets,
+              billPaidCount: s.billPaidCount + 1,
+              mascotPulse: s.mascotPulse + 1,
+            };
+          }),
 
-      addSubscription: (sub) => {
-        const created: Subscription = { ...sub, id: uid('sub') };
-        set((s) => ({ subscriptions: [created, ...s.subscriptions] }));
-        return created;
-      },
+        deleteBill: (billId) => set((s) => ({ bills: s.bills.filter((b) => b.id !== billId) })),
 
-      paySubscription: (subId) =>
-        set((s) => {
-          const sub = s.subscriptions.find((x) => x.id === subId);
-          if (!sub) return s;
-          const tx: Transaction = {
-            id: uid('tx'),
-            kind: 'expense',
-            amount: sub.amount,
-            category: 'Subscriptions',
-            merchant: sub.name,
-            walletId: sub.walletId,
-            date: new Date().toISOString(),
-            source: 'manual',
+        // Budgets
+        setBudget: (category, limit) =>
+          set((s) => {
+            const clean = round2(Math.max(0, limit));
+            const exists = s.budgets.some((b) => b.category === category);
+            return {
+              budgets: exists
+                ? s.budgets.map((b) => (b.category === category ? { ...b, limit: clean } : b))
+                : [...s.budgets, { category, limit: clean }],
+            };
+          }),
+
+        // Goals
+        addGoal: (g) => {
+          const created: Goal = {
+            ...g,
+            id: uid('goal'),
+            emoji: g.emoji ?? '',
+            target: round2(Math.max(0, Number(g.target) || 0)),
+            saved: round2(Math.max(0, Number(g.saved) || 0)),
           };
-          return {
-            subscriptions: s.subscriptions.map((x) =>
-              x.id === subId ? { ...x, nextDue: addCycle(x.nextDue, x.cycle), lastUsed: new Date().toISOString() } : x,
-            ),
-            transactions: [tx, ...s.transactions],
-            wallets: applyTxToWallets(s.wallets, tx, 1),
-          };
-        }),
+          feedbackSeq += 1;
+          set((s) => ({
+            goals: [created, ...s.goals],
+            mascotPulse: s.mascotPulse + 1,
+            feedback: {
+              id: Date.now() * 1000 + (feedbackSeq % 1000),
+              title: 'Goal created',
+              subtitle: `${created.name} · Target ${peso(created.target)}`,
+              kind: 'success',
+            },
+          }));
+          return created;
+        },
 
-      toggleSubscription: (subId) =>
-        set((s) => ({
-          subscriptions: s.subscriptions.map((x) => (x.id === subId ? { ...x, active: !x.active } : x)),
-        })),
+        contributeGoal: (goalId, amount, walletId) =>
+          set((s) => {
+            const goal = s.goals.find((g) => g.id === goalId);
+            if (!goal || amount <= 0) return s;
+            const cleanAmt = round2(amount);
+            const nextSaved = round2(goal.saved + cleanAmt);
+            const pct = goal.target > 0 ? Math.min(100, Math.round((nextSaved / goal.target) * 100)) : 100;
+            const wallets = walletId
+              ? s.wallets.map((w) => (w.id === walletId ? { ...w, balance: round2(w.balance - cleanAmt) } : w))
+              : s.wallets;
+            feedbackSeq += 1;
+            return {
+              goals: s.goals.map((g) => (g.id === goalId ? { ...g, saved: nextSaved } : g)),
+              wallets,
+              mascotPulse: s.mascotPulse + 1,
+              feedback: {
+                id: Date.now() * 1000 + (feedbackSeq % 1000),
+                title: `Added ${peso(cleanAmt)}`,
+                subtitle: `${goal.name} · ${pct}% funded`,
+                kind: 'success',
+              },
+            };
+          }),
 
-      deleteSubscription: (subId) =>
-        set((s) => ({ subscriptions: s.subscriptions.filter((x) => x.id !== subId) })),
-
-      addBill: (b) => {
-        const created: Bill = { ...b, id: uid('bill') };
-        set((s) => ({ bills: [created, ...s.bills] }));
-        return created;
-      },
-
-      payBill: (billId, amount, walletId) =>
-        set((s) => {
-          const bill = s.bills.find((b) => b.id === billId);
-          if (!bill) return s;
-          const amt = amount ?? bill.amount;
-          const wid = walletId ?? bill.walletId ?? s.wallets[0]?.id;
-          const tx: Transaction = {
-            id: uid('tx'),
-            kind: 'expense',
-            amount: amt,
-            category: 'Bills',
-            merchant: bill.name,
-            walletId: wid,
-            date: new Date().toISOString(),
-            source: 'manual',
-          };
-          return {
-            bills: s.bills.map((b) => (b.id === billId ? { ...b, amount: amt, lastPaid: new Date().toISOString() } : b)),
-            transactions: [tx, ...s.transactions],
-            wallets: applyTxToWallets(s.wallets, tx, 1),
-          };
-        }),
-
-      deleteBill: (billId) => set((s) => ({ bills: s.bills.filter((b) => b.id !== billId) })),
-
-      setBudget: (category, limit) =>
-        set((s) => {
-          const exists = s.budgets.some((b) => b.category === category);
-          return {
-            budgets: exists
-              ? s.budgets.map((b) => (b.category === category ? { ...b, limit } : b))
-              : [...s.budgets, { category, limit }],
-          };
-        }),
-
-      addGoal: (g) => {
-        const created: Goal = { ...g, id: uid('goal') };
-        set((s) => ({ goals: [created, ...s.goals] }));
-        return created;
-      },
-
-      contributeGoal: (goalId, amount, walletId) =>
-        set((s) => {
-          const goal = s.goals.find((g) => g.id === goalId);
-          if (!goal || amount <= 0) return s;
-          const wallets = walletId
-            ? s.wallets.map((w) => (w.id === walletId ? { ...w, balance: round2(w.balance - amount) } : w))
-            : s.wallets;
-          return {
-            goals: s.goals.map((g) => (g.id === goalId ? { ...g, saved: round2(g.saved + amount) } : g)),
-            wallets,
-          };
-        }),
-
-      deleteGoal: (goalId) => set((s) => ({ goals: s.goals.filter((g) => g.id !== goalId) })),
-    }),
+        deleteGoal: (goalId) =>
+          set((s) => {
+            const target = s.goals.find((g) => g.id === goalId);
+            if (!target) return s;
+            feedbackSeq += 1;
+            return {
+              goals: s.goals.filter((g) => g.id !== goalId),
+              feedback: {
+                id: Date.now() * 1000 + (feedbackSeq % 1000),
+                title: 'Goal removed',
+                subtitle: target.name,
+                kind: 'info',
+              },
+            };
+          }),
+      };
+    },
     {
-      name: 'pip-storage-v1',
+      name: 'eggy-storage-v5',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({
         wallets: s.wallets,
@@ -489,11 +808,19 @@ export const usePipStore = create<PipState>()(
         profile: s.profile,
         onboarded: s.onboarded,
         inspectMode: s.inspectMode,
-        seeded: s.seeded,
+        petCount: s.petCount,
+        customizedPet: s.customizedPet,
+        smsCount: s.smsCount,
+        transferCount: s.transferCount,
+        billPaidCount: s.billPaidCount,
+        loanSettledCount: s.loanSettledCount,
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {
           brain.loadCorrections(state.corrections ?? []);
+          if (!state.profile?.pet) {
+            state.updateProfile({ pet: { ...DEFAULT_PET } });
+          }
           state.setHydrated(true);
         }
       },

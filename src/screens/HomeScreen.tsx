@@ -1,103 +1,198 @@
 import * as Haptics from 'expo-haptics';
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { MoneyHealth } from '../ai/fuzzy/moneyHealth';
-import { isWrappedSeason, type Reminder, type SmartObservation } from '../analytics/insights';
-import { ArepIcon } from '../components/ArepIcons';
-import { ArepMascot, type ArepPose } from '../components/ArepMascot';
+import {
+  getEggySpeechLines,
+  isWrappedSeason,
+  type Reminder,
+  type SmartObservation,
+} from '../analytics/insights';
+import { ArepIcon, type ArepIconName } from '../components/ArepIcons';
+import { BankLogo } from '../components/BankLogo';
 import { ArepLogo } from '../components/BrandMark';
+import { EggyPet, type EggyMood } from '../components/EggyPet';
 import { usePipStore } from '../store/usePipStore';
 import { C, F, TABULAR } from '../theme';
-import { peso } from '../utils/format';
+import type { Transaction } from '../types';
+import { dayLabel, peso } from '../utils/format';
 
 interface Props {
   totalLiquid: number;
   health: MoneyHealth;
   reminders: Reminder[];
   observations: SmartObservation[];
-  reactionPose?: ArepPose;
-  reactionKey: number;
-  companionNote: string | null;
-  onActionAdd: () => void;
-  onActionMove: () => void;
-  onActionSms: () => void;
   onActionAsk: () => void;
-  onCompanionAction: () => void;
+  onActionLog: () => void;
+  onActionTransfer: () => void;
+  onActionAddWallet: () => void;
+  onCustomizePet: () => void;
   onOpenReminders: () => void;
-  onOpenWallets: () => void;
-  onOpenProfile: () => void;
+  onOpenSettings: () => void;
+  onOpenActivity: () => void;
   onOpenWrapped: () => void;
-  onOpenInsights: () => void;
-  onMascotTap: () => void;
+  onSelectTx: (tx: Transaction) => void;
 }
 
-function walletCardTheme(key: string, idx: number): { bg: string; fg: string; sub: string; border?: string } {
-  if (idx === 0 || key === 'gcash') return { bg: C.obsidian, fg: '#FFFFFF', sub: '#9BA5A0' };
-  if (idx === 1 || key === 'maya' || key === 'bpi') return { bg: C.accent, fg: '#FFFFFF', sub: '#D1FAE5' };
-  return { bg: C.mist, fg: C.ink, sub: C.ink2, border: C.border };
+function healthToEggyMood(mood: MoneyHealth['mood'], hasData: boolean): EggyMood {
+  if (!hasData) return 'happy';
+  if (mood === 'party') return 'celebrating';
+  if (mood === 'happy' || mood === 'okay') return 'calm';
+  return 'alert';
 }
+
+const USE_NATIVE = Platform.OS !== 'web';
+
+function insightAccentColor(tag: string): string {
+  const upper = tag.toUpperCase();
+  if (upper === 'UNUSUAL' || upper === 'ALERT') return C.warn;
+  if (upper === 'FORECAST' || upper === 'PACE') return C.info;
+  return C.accent;
+}
+
+const QuickActionBtn: React.FC<{
+  label: string;
+  icon: ArepIconName;
+  primary?: boolean;
+  dark?: boolean;
+  onPress: () => void;
+}> = ({ label, icon, primary, dark, onPress }) => {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const onIn = () => {
+    Animated.spring(scale, { toValue: 0.93, friction: 7, tension: 240, useNativeDriver: USE_NATIVE }).start();
+  };
+  const onOut = () => {
+    Animated.spring(scale, { toValue: 1, friction: 6, tension: 220, useNativeDriver: USE_NATIVE }).start();
+  };
+
+  return (
+    <Pressable
+      onPress={() => {
+        if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+        onPress();
+      }}
+      onPressIn={onIn}
+      onPressOut={onOut}
+      style={styles.quickItem}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Animated.View
+        style={[
+          styles.quickCircle,
+          primary && styles.quickCirclePrimary,
+          dark && styles.quickCircleDark,
+          { transform: [{ scale }] },
+        ]}
+      >
+        <ArepIcon
+          name={icon}
+          size={21}
+          color={primary || dark ? '#FFFFFF' : C.ink}
+          active={primary}
+        />
+      </Animated.View>
+      <Text style={styles.quickLbl} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+};
 
 export const HomeScreen: React.FC<Props> = ({
   totalLiquid,
   health,
   reminders,
   observations,
-  reactionPose,
-  reactionKey,
-  companionNote,
-  onActionAdd,
-  onActionMove,
-  onActionSms,
   onActionAsk,
-  onCompanionAction,
+  onActionLog,
+  onActionTransfer,
+  onActionAddWallet,
+  onCustomizePet: _onCustomizePet,
   onOpenReminders,
-  onOpenWallets,
-  onOpenProfile,
+  onOpenSettings,
+  onOpenActivity,
   onOpenWrapped,
-  onOpenInsights,
-  onMascotTap,
+  onSelectTx,
 }) => {
-  const { wallets, profile, goals } = usePipStore();
-  const topRem = reminders[0];
-  const topObs = observations[0];
+  const wallets = usePipStore((s) => s.wallets);
+  const transactions = usePipStore((s) => s.transactions);
+  const loans = usePipStore((s) => s.loans);
+  const subscriptions = usePipStore((s) => s.subscriptions);
+  const bills = usePipStore((s) => s.bills);
+  const goals = usePipStore((s) => s.goals);
+  const profile = usePipStore((s) => s.profile);
+  const budgets = usePipStore((s) => s.budgets);
+  const mascotPulse = usePipStore((s) => s.mascotPulse);
+  const recordPetTap = usePipStore((s) => s.recordPetTap);
+
+  const [bubbleIdx, setBubbleIdx] = useState(0);
+  const [activeBubble, setActiveBubble] = useState<string | null>(null);
+  const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const showWrapped = isWrappedSeason(new Date());
+  const walletMap = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
+  const recentTxs = useMemo(() => transactions.slice(0, 4), [transactions]);
+  const now = useMemo(() => new Date(), [transactions.length]);
 
-  const initials = profile.displayName
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0].toUpperCase())
-    .join('');
+  const speechLines = useMemo(
+    () =>
+      getEggySpeechLines(
+        { wallets, transactions, loans, subscriptions, bills, goals, profile },
+        now,
+      ),
+    [wallets, transactions, loans, subscriptions, bills, goals, profile, now],
+  );
 
-  // Crisp one-line intelligent companion cue directly beneath the 3D dog
-  const cueText = companionNote
-    ? companionNote
-    : topRem
-      ? topRem.title
-      : topObs
-        ? topObs.title
-        : goals[0]
-          ? `${goals[0].name} · Save ₱100`
-          : 'All bills covered today';
+  // Show a gentle first conversational bubble on mount / when lines refresh
+  useEffect(() => {
+    if (speechLines.length > 0 && activeBubble === null) {
+      setActiveBubble(speechLines[0]);
+    }
+  }, [speechLines]);
 
-  const cueActionLabel = companionNote
-    ? null
-    : topRem?.kind === 'sub' || topRem?.kind === 'bill'
-      ? 'Pay'
-      : topRem?.kind === 'loan'
-        ? 'Settle'
-        : topObs
-          ? 'View'
-          : goals[0]
-            ? 'Save'
-            : null;
+  useEffect(() => {
+    return () => {
+      if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+    };
+  }, []);
 
-  const handleCuePress = () => {
-    if (companionNote) return onActionAsk();
-    if (topRem) return onCompanionAction();
-    if (topObs) return onOpenInsights();
-    return onCompanionAction();
-  };
+  const effectiveMonthlyBudget = useMemo(() => {
+    if (profile.monthlyBudget > 0) return profile.monthlyBudget;
+    return budgets.reduce((sum, b) => sum + b.limit, 0);
+  }, [profile.monthlyBudget, budgets]);
+
+  const monthlySpent = useMemo(() => {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    return transactions
+      .filter((t) => t.kind === 'expense' && new Date(t.date).getTime() >= start)
+      .reduce((sum, t) => sum + t.amount, 0);
+  }, [transactions, now]);
+
+  const budgetPct = effectiveMonthlyBudget > 0 ? Math.round((monthlySpent / effectiveMonthlyBudget) * 100) : 0;
+  const budgetBarWidth = `${Math.min(100, Math.max(0, budgetPct))}%` as const;
+  const budgetBarColor = budgetPct >= 100 ? C.danger : budgetPct >= 80 ? C.warn : C.accent;
+
+  const mascotMood = healthToEggyMood(health.mood, transactions.length > 0);
+
+  const handlePetInteract = useCallback(() => {
+    recordPetTap();
+    if (speechLines.length === 0) return;
+    const next = (bubbleIdx + 1) % speechLines.length;
+    setBubbleIdx(next);
+    setActiveBubble(speechLines[next]);
+    if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+    bubbleTimer.current = setTimeout(() => {
+      // Keep Eggy's conversational bubble readable, then settle softly back to lead tip
+      setActiveBubble(speechLines[next]);
+    }, 6500);
+  }, [bubbleIdx, recordPetTap, speechLines]);
+
+  const handleBubblePress = useCallback(() => {
+    if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+    onActionAsk();
+  }, [onActionAsk]);
 
   return (
     <View style={styles.root}>
@@ -105,150 +200,255 @@ export const HomeScreen: React.FC<Props> = ({
       <View style={styles.topBar}>
         <ArepLogo size={26} showMark={false} />
         <View style={styles.topRight}>
-          <Pressable onPress={onOpenReminders} style={styles.bellBtn} hitSlop={8}>
-            <ArepIcon name="bell" size={21} color={C.ink} />
+          <Pressable
+            onPress={onOpenReminders}
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.iconBtnPressed]}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Upcoming reminders"
+          >
+            <ArepIcon name="bell" size={20} color={C.ink} />
             {reminders.length > 0 && <View style={styles.bellDot} />}
           </Pressable>
-          <Pressable onPress={onOpenProfile} style={[styles.avatarCircle, { backgroundColor: profile.avatarColor }]}>
-            <Text style={styles.avatarTxt}>{initials || 'AR'}</Text>
+          <Pressable
+            onPress={onOpenSettings}
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.iconBtnPressed]}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+          >
+            <ArepIcon name="settings" size={20} color={C.ink} />
           </Pressable>
         </View>
       </View>
 
-      {/* Main Centered Hero — Clean Balance + Interactive 3D Dog + Airy Inline Action Strip */}
-      <View style={styles.hero}>
-        <Text style={styles.balLabel}>Total Balance</Text>
-        <Text style={[styles.balValue, TABULAR]} numberOfLines={1} adjustsFontSizeToFit>
-          {peso(totalLiquid)}
-        </Text>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+        {/* Hero Stage: Crisp Balance + Interactive Roaming Eggy Playground */}
+        <View style={styles.heroStage}>
+          <Text style={styles.balEyebrow}>Total balance</Text>
+          <Text style={[styles.balValue, TABULAR]} numberOfLines={1} adjustsFontSizeToFit>
+            {peso(totalLiquid)}
+          </Text>
+          <Text style={styles.balMeta}>
+            {wallets.length === 0
+              ? 'Add a wallet or bank to begin'
+              : `${wallets.length} ${wallets.length === 1 ? 'account' : 'accounts'} connected`}
+          </Text>
 
-        {/* Bigger 3D Dog front-and-center on soft mint pedestal */}
-        <View style={styles.stageWrap}>
-          <View style={styles.pedestal} />
-          <ArepMascot
-            mood={health.mood}
-            pose={reactionPose}
-            size={194}
-            reactionKey={reactionKey}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              onMascotTap();
-            }}
-          />
+          <View style={styles.petStage}>
+            <EggyPet
+              mood={mascotMood}
+              pet={profile.pet}
+              size={160}
+              interactive
+              roam
+              reactionTrigger={mascotPulse}
+              bubbleText={activeBubble}
+              onInteract={handlePetInteract}
+              onBubblePress={handleBubblePress}
+            />
+          </View>
         </View>
 
-        {/* Minimal, Airy Inline Action Strip (ZERO bulky pill/shadow) */}
-        <Pressable onPress={handleCuePress} style={styles.cueStrip} hitSlop={6}>
-          <View style={styles.cueLeft}>
-            <ArepIcon
-              name={topRem ? 'clock' : 'spark'}
-              size={15}
-              color={topRem ? C.warn : C.accent}
-            />
-            <Text style={styles.cueTxt} numberOfLines={1}>
-              {cueText}
+        {/* 4 Crisp Balanced Quick Actions */}
+        <View style={styles.quickRow}>
+          <QuickActionBtn label="Ask Eggy" icon="ask" primary onPress={onActionAsk} />
+          <QuickActionBtn label="Log" icon="plus" dark onPress={onActionLog} />
+          <QuickActionBtn label="Transfer" icon="transfer" onPress={onActionTransfer} />
+          <QuickActionBtn label="Add wallet" icon="wallet" onPress={onActionAddWallet} />
+        </View>
+
+        {/* Optional Slim Monthly Budget Progress Strip (only when budget > 0) */}
+        {effectiveMonthlyBudget > 0 && (
+          <View style={styles.budgetStrip}>
+            <View style={styles.budgetTopRow}>
+              <Text style={styles.budgetLabel}>Monthly budget</Text>
+              <Text style={[styles.budgetNumbers, TABULAR]}>
+                {peso(monthlySpent)}{' '}
+                <Text style={styles.budgetMuted}>/ {peso(effectiveMonthlyBudget)}</Text>
+              </Text>
+            </View>
+            <View style={styles.budgetTrack}>
+              <View style={[styles.budgetFill, { width: budgetBarWidth, backgroundColor: budgetBarColor }]} />
+            </View>
+            <Text style={[styles.budgetFoot, TABULAR, budgetPct >= 100 && { color: C.danger }]}>
+              {budgetPct >= 100
+                ? `${peso(monthlySpent - effectiveMonthlyBudget)} over monthly budget`
+                : `${peso(effectiveMonthlyBudget - monthlySpent)} left · ${budgetPct}% used`}
             </Text>
           </View>
-          {cueActionLabel && (
-            <View style={styles.cueRight}>
-              <View style={styles.cueSep} />
-              <Text style={styles.cueAction}>{cueActionLabel}</Text>
+        )}
+
+        {/* Dec 31 / Jan 1 ONLY: Year in Review Strip */}
+        {showWrapped && (
+          <Pressable onPress={onOpenWrapped} style={styles.wrappedBanner}>
+            <View style={styles.wrappedLeft}>
+              <View style={styles.wrappedIconTile}>
+                <ArepIcon name="award" size={18} color={C.emeraldBright} active />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.wrappedTitle}>{new Date().getFullYear()} Year in Review</Text>
+                <Text style={styles.wrappedSub}>Your spending rhythm, top spots & highlights</Text>
+              </View>
+            </View>
+            <ArepIcon name="forward" size={16} color="#FFFFFF" />
+          </Pressable>
+        )}
+
+        {/* "What Eggy noticed" — Clean Editorial Typography (zero AI sparkle, zero filler icon boxes) */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>What Eggy noticed</Text>
+            <Text style={styles.sectionSub}>
+              {observations.length > 0
+                ? `${observations.length} ${observations.length === 1 ? 'insight' : 'insights'}`
+                : 'Ready to learn'}
+            </Text>
+          </View>
+
+          {transactions.length === 0 || observations.length === 0 ? (
+            <View style={styles.insightEmptyCard}>
+              <View style={styles.insightAccentBar} />
+              <View style={styles.insightBodyCol}>
+                <Text style={styles.insightHeadline}>Your money patterns start here</Text>
+                <Text style={styles.insightBody}>
+                  Log your first expense or paste a bank SMS. As you track, Eggy spots spending habits, unusual spikes, and monthly pace automatically.
+                </Text>
+                <Pressable
+                  onPress={onActionLog}
+                  style={({ pressed }) => [styles.insightLinkBtn, pressed && styles.linkPressed]}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Log an expense"
+                >
+                  <ArepIcon name="plus" size={14} color={C.accentDeep} />
+                  <Text style={styles.insightLinkTxt}>Log an expense</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.insightStack}>
+              {observations.slice(0, 3).map((obs) => {
+                const barColor = insightAccentColor(obs.tag);
+                return (
+                  <View key={obs.id} style={styles.insightCard}>
+                    <View style={[styles.insightAccentBar, { backgroundColor: barColor }]} />
+                    <View style={styles.insightBodyCol}>
+                      <Text style={[styles.insightEyebrow, { color: barColor }]}>{obs.tag.toUpperCase()}</Text>
+                      <Text style={styles.insightHeadline}>{obs.title}</Text>
+                      <Text style={styles.insightBody}>{obs.detail}</Text>
+                      <Pressable
+                        onPress={onActionAsk}
+                        style={({ pressed }) => [styles.insightLinkBtn, pressed && styles.linkPressed]}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel="Ask Eggy about this"
+                      >
+                        <Text style={styles.insightLinkTxt}>Ask Eggy</Text>
+                        <ArepIcon name="forward" size={13} color={C.accentDeep} />
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })}
             </View>
           )}
-        </Pressable>
-      </View>
+        </View>
 
-      {/* 4 Clean Circular Quick Actions */}
-      <View style={styles.quickRow}>
-        <Pressable onPress={onActionAdd} style={styles.quickItem}>
-          <View style={[styles.quickCircle, { backgroundColor: C.obsidian }]}>
-            <ArepIcon name="plus" size={22} color="#FFFFFF" />
+        {/* Recent Activity Preview */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Recent activity</Text>
+            <Pressable
+              onPress={onOpenActivity}
+              hitSlop={8}
+              style={({ pressed }) => pressed && styles.linkPressed}
+              accessibilityRole="button"
+              accessibilityLabel="See all activity"
+            >
+              <Text style={styles.seeAllLink}>See all</Text>
+            </Pressable>
           </View>
-          <Text style={styles.quickLbl}>Add</Text>
-        </Pressable>
 
-        <Pressable onPress={onActionMove} style={styles.quickItem}>
-          <View style={styles.quickCircle}>
-            <ArepIcon name="transfer" size={20} color={C.ink} />
-          </View>
-          <Text style={styles.quickLbl}>Move</Text>
-        </Pressable>
-
-        <Pressable onPress={onActionSms} style={styles.quickItem}>
-          <View style={styles.quickCircle}>
-            <ArepIcon name="sms" size={20} color={C.ink} />
-          </View>
-          <Text style={styles.quickLbl}>SMS</Text>
-        </Pressable>
-
-        <Pressable onPress={onActionAsk} style={styles.quickItem}>
-          <View style={styles.quickCircle}>
-            <ArepIcon name="ask" size={20} color={C.ink} />
-          </View>
-          <Text style={styles.quickLbl}>Ask</Text>
-        </Pressable>
-      </View>
-
-      {/* Dec 31 / Jan 1 ONLY: Year in Review Strip */}
-      {showWrapped && (
-        <Pressable onPress={onOpenWrapped} style={styles.wrappedStrip}>
-          <Text style={styles.wrappedTxt}>{new Date().getFullYear()} Year in Review is ready</Text>
-          <ArepIcon name="forward" size={16} color="#FFFFFF" />
-        </Pressable>
-      )}
-
-      {/* Sleek Horizontal Wallet Cards Strip */}
-      <View style={styles.walletsWrap}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.walletsScroll}>
-          {wallets.map((w, idx) => {
-            const theme = walletCardTheme(w.key, idx);
-            return (
+          {recentTxs.length === 0 ? (
+            <View style={styles.emptyActivityCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.emptyActivityTitle}>No activity yet</Text>
+                <Text style={styles.emptyActivitySub}>Log a coffee, meal, or salary to start tracking.</Text>
+              </View>
               <Pressable
-                key={w.id}
-                onPress={onOpenWallets}
-                style={[
-                  styles.walletCard,
-                  { backgroundColor: theme.bg },
-                  theme.border ? { borderWidth: 1, borderColor: theme.border } : null,
-                ]}
+                onPress={onActionLog}
+                style={({ pressed }) => [styles.emptyLogBtn, pressed && styles.btnPressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Log a transaction"
               >
-                <View style={styles.walletTop}>
-                  <Text style={[styles.walletName, { color: theme.fg }]} numberOfLines={1}>
-                    {w.name}
-                  </Text>
-                  <ArepIcon
-                    name={w.type === 'bank' ? 'bank' : w.type === 'cash' ? 'cash' : 'phone'}
-                    size={16}
-                    color={theme.sub}
-                  />
-                </View>
-                <Text style={[styles.walletBal, TABULAR, { color: theme.fg }]} numberOfLines={1}>
-                  {peso(w.balance)}
-                </Text>
+                <Text style={styles.emptyLogBtnTxt}>Log</Text>
               </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+            </View>
+          ) : (
+            <View style={styles.activityCard}>
+              {recentTxs.map((tx, idx) => {
+                const w = walletMap.get(tx.walletId);
+                return (
+                  <Pressable
+                    key={tx.id}
+                    onPress={() => onSelectTx(tx)}
+                    style={({ pressed }) => [styles.txRow, idx > 0 && styles.txRowDiv, pressed && styles.rowPressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${tx.merchant || tx.category}, ${peso(tx.amount)}`}
+                  >
+                    <BankLogo name={w?.name ?? tx.category} color={w?.color} size={36} rounded={11} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.txMerchant} numberOfLines={1}>
+                        {tx.merchant || tx.category}
+                      </Text>
+                      <Text style={styles.txMeta} numberOfLines={1}>
+                        {tx.category} · {w?.name ?? 'Account'} · {dayLabel(tx.date, now)}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.txAmt,
+                        TABULAR,
+                        { color: tx.kind === 'income' ? C.accentDeep : C.ink },
+                      ]}
+                    >
+                      {tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : ''}
+                      {peso(tx.amount)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </View>
+      </ScrollView>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg, paddingBottom: 88, justifyContent: 'space-between' },
+  root: { flex: 1, backgroundColor: C.bg },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 22,
     paddingTop: 10,
-    paddingBottom: 4,
+    paddingBottom: 8,
   },
-  topRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  bellBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBtnPressed: { backgroundColor: C.mist },
   bellDot: {
     position: 'absolute',
-    top: 8,
+    top: 9,
     right: 9,
     width: 7,
     height: 7,
@@ -257,44 +457,60 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
   },
-  avatarCircle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  avatarTxt: { fontFamily: F.bold, fontSize: 13, lineHeight: 16, color: '#FFFFFF' },
-  hero: { alignItems: 'center', paddingHorizontal: 22 },
-  balLabel: { fontFamily: F.medium, fontSize: 13.5, lineHeight: 18, color: C.ink2 },
-  balValue: { fontFamily: F.bold, fontSize: 40, lineHeight: 46, color: C.ink, letterSpacing: -1.2, marginTop: 2 },
-  stageWrap: { alignItems: 'center', justifyContent: 'center', marginTop: 4, height: 194 },
-  pedestal: {
-    position: 'absolute',
-    bottom: 8,
-    width: 158,
-    height: 32,
-    borderRadius: 79,
-    backgroundColor: C.accentTint,
-  },
-  cueStrip: {
-    flexDirection: 'row',
+  scroll: { paddingHorizontal: 20, paddingBottom: 112 },
+
+  /* Hero Stage */
+  heroStage: {
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: C.border,
-    marginTop: 6,
-    maxWidth: '94%',
-    gap: 10,
+    paddingTop: 4,
+    paddingBottom: 4,
   },
-  cueLeft: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
-  cueTxt: { fontFamily: F.medium, fontSize: 13.5, lineHeight: 18, color: C.ink, flexShrink: 1 },
-  cueRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  cueSep: { width: 1, height: 14, backgroundColor: C.border },
-  cueAction: { fontFamily: F.bold, fontSize: 13.5, lineHeight: 18, color: C.accent },
+  balEyebrow: {
+    fontFamily: F.medium,
+    fontSize: 13.5,
+    lineHeight: 18,
+    color: C.ink2,
+    letterSpacing: 0.1,
+  },
+  balValue: {
+    fontFamily: F.bold,
+    fontSize: 40,
+    lineHeight: 46,
+    color: C.ink,
+    letterSpacing: -1.2,
+    marginTop: 2,
+  },
+  balMeta: {
+    fontFamily: F.regular,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: C.ink3,
+    marginTop: 3,
+  },
+  petStage: {
+    width: '100%',
+    minHeight: 178,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    marginTop: 10,
+    paddingTop: 10,
+    paddingBottom: 6,
+    position: 'relative',
+  },
+
+  /* Quick Actions */
   quickRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: 28,
+    paddingHorizontal: 8,
+    marginTop: 12,
+    marginBottom: 8,
   },
-  quickItem: { alignItems: 'center', gap: 7 },
+  quickItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 8,
+  },
   quickCircle: {
     width: 56,
     height: 56,
@@ -303,28 +519,259 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  quickLbl: { fontFamily: F.medium, fontSize: 13, lineHeight: 16, color: C.ink },
-  wrappedStrip: {
+  quickCirclePrimary: {
+    backgroundColor: C.accent,
+  },
+  quickCircleDark: {
+    backgroundColor: C.obsidian,
+  },
+  quickLbl: {
+    fontFamily: F.semi,
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: C.ink,
+  },
+
+  /* Slim Monthly Budget Strip */
+  budgetStrip: {
+    marginTop: 14,
+    backgroundColor: C.mist,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
+  budgetTopRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  budgetLabel: {
+    fontFamily: F.semi,
+    fontSize: 13,
+    color: C.ink,
+  },
+  budgetNumbers: {
+    fontFamily: F.bold,
+    fontSize: 13.5,
+    color: C.ink,
+  },
+  budgetMuted: {
+    fontFamily: F.medium,
+    color: C.ink3,
+  },
+  budgetTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: C.recessed,
+    overflow: 'hidden',
+    marginTop: 8,
+  },
+  budgetFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  budgetFoot: {
+    fontFamily: F.medium,
+    fontSize: 11.5,
+    color: C.ink2,
+    marginTop: 6,
+  },
+
+  /* Year in Review (Dec 31 / Jan 1 only) */
+  wrappedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginHorizontal: 22,
+    backgroundColor: C.obsidian,
+    borderRadius: 20,
+    padding: 16,
+    marginTop: 16,
+    gap: 12,
+  },
+  wrappedLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+  wrappedIconTile: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: C.obsidianCard,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wrappedTitle: { fontFamily: F.bold, fontSize: 15, lineHeight: 20, color: '#FFFFFF' },
+  wrappedSub: { fontFamily: F.regular, fontSize: 12.5, lineHeight: 17, color: '#9BA8A2', marginTop: 1 },
+
+  /* Editorial Sections */
+  section: {
+    marginTop: 24,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingHorizontal: 2,
+  },
+  sectionTitle: {
+    fontFamily: F.bold,
+    fontSize: 19,
+    lineHeight: 24,
+    color: C.ink,
+    letterSpacing: -0.3,
+  },
+  sectionSub: {
+    fontFamily: F.medium,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: C.ink3,
+  },
+  seeAllLink: {
+    fontFamily: F.semi,
+    fontSize: 13.5,
+    lineHeight: 18,
+    color: C.accentDeep,
+  },
+
+  /* What Eggy Noticed — Typography-First Editorial Cards */
+  insightStack: {
+    gap: 10,
+  },
+  insightEmptyCard: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 14,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 20,
+    padding: 18,
+  },
+  insightCard: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 14,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 20,
+    padding: 18,
+  },
+  insightAccentBar: {
+    width: 3,
+    borderRadius: 2,
+    backgroundColor: C.accent,
+  },
+  insightBodyCol: {
+    flex: 1,
+  },
+  insightEyebrow: {
+    fontFamily: F.bold,
+    fontSize: 10.5,
+    letterSpacing: 0.9,
+    marginBottom: 4,
+  },
+  insightHeadline: {
+    fontFamily: F.semi,
+    fontSize: 15.5,
+    lineHeight: 21,
+    color: C.ink,
+    letterSpacing: -0.15,
+  },
+  insightBody: {
+    fontFamily: F.regular,
+    fontSize: 13.5,
+    lineHeight: 19.5,
+    color: C.ink2,
+    marginTop: 4,
+  },
+  insightLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 11,
+    alignSelf: 'flex-start',
+  },
+  insightLinkTxt: {
+    fontFamily: F.semi,
+    fontSize: 13,
+    lineHeight: 17,
+    color: C.accentDeep,
+  },
+  linkPressed: { opacity: 0.6 },
+  btnPressed: { opacity: 0.82 },
+
+  /* Recent Activity */
+  activityCard: {
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+  },
+  txRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+  },
+  txRowDiv: {
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+  },
+  rowPressed: { opacity: 0.65 },
+  txMerchant: {
+    fontFamily: F.semi,
+    fontSize: 14.5,
+    lineHeight: 19,
+    color: C.ink,
+  },
+  txMeta: {
+    fontFamily: F.regular,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: C.ink2,
+    marginTop: 2,
+  },
+  txAmt: {
+    fontFamily: F.bold,
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  emptyActivityCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 14,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 20,
+    padding: 18,
+  },
+  emptyActivityTitle: {
+    fontFamily: F.semi,
+    fontSize: 15,
+    lineHeight: 20,
+    color: C.ink,
+  },
+  emptyActivitySub: {
+    fontFamily: F.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: C.ink2,
+    marginTop: 3,
+  },
+  emptyLogBtn: {
     backgroundColor: C.obsidian,
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 16,
+    paddingVertical: 9,
+    borderRadius: 12,
   },
-  wrappedTxt: { fontFamily: F.semi, fontSize: 13.5, color: '#FFFFFF' },
-  walletsWrap: {},
-  walletsScroll: { paddingHorizontal: 22, gap: 12 },
-  walletCard: {
-    width: 156,
-    height: 96,
-    borderRadius: 20,
-    padding: 15,
-    justifyContent: 'space-between',
+  emptyLogBtnTxt: {
+    fontFamily: F.semi,
+    fontSize: 13,
+    color: '#FFFFFF',
   },
-  walletTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  walletName: { fontFamily: F.semi, fontSize: 14.5, lineHeight: 18 },
-  walletBal: { fontFamily: F.bold, fontSize: 19, lineHeight: 24, letterSpacing: -0.4 },
 });

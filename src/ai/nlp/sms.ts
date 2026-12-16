@@ -1,11 +1,11 @@
 /**
  * STEP 5 OF THE NLP PIPELINE — E-WALLET & BANK SMS/NOTIFICATION PARSER
  * ---------------------------------------------------------------------
- * Philippine e-wallets (GCash, Maya) and banks (BPI, BDO, UnionBank) do not expose
- * public consumer APIs. Instead, users paste or forward transaction SMS/push alerts.
- * This module matches known notification templates, extracts amount, counterparty,
- * date, balance after, and reference number (for deduplication).
+ * Parses real Philippine e-wallet & bank transaction SMS/push alerts:
+ *   GCash, Maya, BPI, BDO, UnionBank, SeaBank, GoTyme, Metrobank, RCBC, LandBank,
+ *   plus generic bank debit/credit/transfer alert formats.
  *
+ * Extracts amount, counterparty, date, balance after, and reference number (for deduplication).
  * Pure TypeScript — no Node APIs — runs directly in React Native (Hermes).
  */
 
@@ -28,17 +28,19 @@ function toNum(s: string | undefined): number | undefined {
 
 function cleanCounterparty(s: string | undefined): string | undefined {
   if (!s) return undefined;
-  return s
-    .replace(/\s+09\d{2}[\d*]+$/i, '') // strip masked PH mobile numbers
-    .replace(/\s+\+?639\d{2}[\d*]+$/i, '')
-    .replace(/\s+with\s+ref.*$/i, '')
-    .replace(/[.,;:\s]+$/, '')
-    .trim() || undefined;
+  return (
+    s
+      .replace(/\s+09\d{2}[\d*]+$/i, '') // strip masked PH mobile numbers
+      .replace(/\s+\+?639\d{2}[\d*]+$/i, '')
+      .replace(/\s+with\s+ref.*$/i, '')
+      .replace(/\s+using\s+(?:gcash|maya|bpi|bdo|seabank|gotyme|metrobank|rcbc|unionbank).*$/i, '')
+      .replace(/[.,;:\s]+$/, '')
+      .trim() || undefined
+  );
 }
 
 function parseSmsDate(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
-  // Matches MM-DD-YYYY HH:MM AM/PM or MM/DD/YYYY HH:MM
   const m = /(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?:\s*(AM|PM))?)?/i.exec(raw);
   if (m) {
     const mon = parseInt(m[1], 10) - 1;
@@ -71,6 +73,64 @@ function extractDateFromText(text: string): string | undefined {
   return parseSmsDate(m?.[1]);
 }
 
+function isTransferCounterparty(cp: string | undefined): boolean {
+  return /\b(gcash|maya|gotyme|seabank|bpi|bdo|unionbank|metrobank|rcbc|landbank|own account|instapay|pesonet)\b/i.test(
+    cp ?? '',
+  );
+}
+
+/**
+ * Helper for standard Philippine bank SMS alerts (SeaBank, GoTyme, Metrobank, RCBC, LandBank, etc.).
+ */
+function parseBankStandard(
+  t: string,
+  provider: string,
+  walletKey: string,
+  meta: { date?: string; balanceAfter?: number; refNo?: string },
+): SmsResult | null {
+  // Outgoing: paid, spent, debited, charged, transferred, sent, purchase
+  let m =
+    /(?:you(?:'ve| have)?\s+)?(?:transferred|paid|sent|spent|debited|charged|used|purchase(?:d)?\s+of)(?:\s+your\s+account)?\s+(?:php|₱|p)\s*([\d,]+(?:\.\d{1,2})?)(?:\s+(?:to|at|for|in)\s+(.+?))?(?:\s+on\s+\d|\s+via\s+|\.\s|$)/i.exec(
+      t,
+    );
+  if (m) {
+    const amt = toNum(m[1]);
+    if (amt !== undefined && amt > 0) {
+      const cp = cleanCounterparty(m[2]);
+      const isTransfer = /\btransfer(?:red)?\b/i.test(m[0]) && isTransferCounterparty(cp);
+      return {
+        provider,
+        walletKey,
+        kind: isTransfer ? 'transfer' : 'expense',
+        amount: amt,
+        counterparty: cp,
+        ...meta,
+      };
+    }
+  }
+
+  // Incoming: received, credited, deposited, interest earned
+  m =
+    /(?:received|credited|deposited|earned)(?:\s+with)?\s+(?:php|₱|p)\s*([\d,]+(?:\.\d{1,2})?)(?:\s+(?:from|via|interest)\s*(.+?))?(?:\s+on\s+\d|\.\s|$)/i.exec(
+      t,
+    );
+  if (m) {
+    const amt = toNum(m[1]);
+    if (amt !== undefined && amt > 0) {
+      return {
+        provider,
+        walletKey,
+        kind: 'income',
+        amount: amt,
+        counterparty: cleanCounterparty(m[2]),
+        ...meta,
+      };
+    }
+  }
+
+  return null;
+}
+
 /**
  * Attempts to parse an e-wallet or bank SMS/notification.
  * Returns `null` for ordinary user messages so the main NLP classifier handles them.
@@ -82,64 +142,25 @@ export function parseSms(text: string): SmsResult | null {
   const refNo = extractRef(t);
   const balanceAfter = extractBalance(t);
   const date = extractDateFromText(t);
+  const meta = { date, balanceAfter, refNo };
 
   // --- 1. GCash ---
   if (/\bgcash\b/i.test(t)) {
-    // Sent money
     let m = /you have sent\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)\s+(?:of\s+gcash\s+)?to\s+(.+?)(?:\s+on\s+\d|\.\s|$)/i.exec(t);
     if (m) {
-      return {
-        provider: 'GCash',
-        walletKey: 'gcash',
-        kind: 'expense',
-        amount: toNum(m[1])!,
-        counterparty: cleanCounterparty(m[2]),
-        date,
-        balanceAfter,
-        refNo,
-      };
+      return { provider: 'GCash', walletKey: 'gcash', kind: 'expense', amount: toNum(m[1])!, counterparty: cleanCounterparty(m[2]), ...meta };
     }
-    // Received money
     m = /you have received\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)\s+(?:of\s+gcash\s+)?from\s+(.+?)(?:\s+on\s+\d|\.\s|$)/i.exec(t);
     if (m) {
-      return {
-        provider: 'GCash',
-        walletKey: 'gcash',
-        kind: 'income',
-        amount: toNum(m[1])!,
-        counterparty: cleanCounterparty(m[2]),
-        date,
-        balanceAfter,
-        refNo,
-      };
+      return { provider: 'GCash', walletKey: 'gcash', kind: 'income', amount: toNum(m[1])!, counterparty: cleanCounterparty(m[2]), ...meta };
     }
-    // Paid merchant / biller
     m = /you have paid\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)\s+(?:to|for)\s+(.+?)(?:\s+on\s+\d|\s+using\s+gcash|\.\s|$)/i.exec(t);
     if (m) {
-      return {
-        provider: 'GCash',
-        walletKey: 'gcash',
-        kind: 'expense',
-        amount: toNum(m[1])!,
-        counterparty: cleanCounterparty(m[2]),
-        date,
-        balanceAfter,
-        refNo,
-      };
+      return { provider: 'GCash', walletKey: 'gcash', kind: 'expense', amount: toNum(m[1])!, counterparty: cleanCounterparty(m[2]), ...meta };
     }
-    // Cash-in
     m = /(?:cashed in|cash[- ]?in(?:\s+of)?)\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)(?:\s+(?:from|via)\s+(.+?))?(?:\s+on\s+\d|\.\s|$)/i.exec(t);
     if (m) {
-      return {
-        provider: 'GCash',
-        walletKey: 'gcash',
-        kind: 'transfer',
-        amount: toNum(m[1])!,
-        counterparty: cleanCounterparty(m[2]) ?? 'Cash-In',
-        date,
-        balanceAfter,
-        refNo,
-      };
+      return { provider: 'GCash', walletKey: 'gcash', kind: 'transfer', amount: toNum(m[1])!, counterparty: cleanCounterparty(m[2]) ?? 'Cash-In', ...meta };
     }
   }
 
@@ -147,29 +168,11 @@ export function parseSms(text: string): SmsResult | null {
   if (/\bmaya\b/i.test(t)) {
     let m = /you(?:'ve| have)?\s+(?:sent|paid)\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)\s+to\s+(.+?)(?:\s+on\s+\d|\s+using|\.\s|$)/i.exec(t);
     if (m) {
-      return {
-        provider: 'Maya',
-        walletKey: 'maya',
-        kind: 'expense',
-        amount: toNum(m[1])!,
-        counterparty: cleanCounterparty(m[2]),
-        date,
-        balanceAfter,
-        refNo,
-      };
+      return { provider: 'Maya', walletKey: 'maya', kind: 'expense', amount: toNum(m[1])!, counterparty: cleanCounterparty(m[2]), ...meta };
     }
     m = /you(?:'ve| have)?\s+received\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)\s+from\s+(.+?)(?:\s+on\s+\d|\.\s|$)/i.exec(t);
     if (m) {
-      return {
-        provider: 'Maya',
-        walletKey: 'maya',
-        kind: 'income',
-        amount: toNum(m[1])!,
-        counterparty: cleanCounterparty(m[2]),
-        date,
-        balanceAfter,
-        refNo,
-      };
+      return { provider: 'Maya', walletKey: 'maya', kind: 'income', amount: toNum(m[1])!, counterparty: cleanCounterparty(m[2]), ...meta };
     }
   }
 
@@ -178,30 +181,18 @@ export function parseSms(text: string): SmsResult | null {
     let m = /(?:transferred|paid|sent)\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)\s+to\s+(.+?)(?:\s+on\s+\d|\.\s|$)/i.exec(t);
     if (m) {
       const cp = cleanCounterparty(m[2]);
-      const isTransfer = /\b(gcash|maya|gotyme|own account)\b/i.test(cp ?? '');
       return {
         provider: 'BPI',
         walletKey: 'bpi',
-        kind: isTransfer ? 'transfer' : 'expense',
+        kind: isTransferCounterparty(cp) ? 'transfer' : 'expense',
         amount: toNum(m[1])!,
         counterparty: cp,
-        date,
-        balanceAfter,
-        refNo,
+        ...meta,
       };
     }
     m = /(?:received|credited)\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)(?:\s+from\s+(.+?))?(?:\s+on\s+\d|\.\s|$)/i.exec(t);
     if (m) {
-      return {
-        provider: 'BPI',
-        walletKey: 'bpi',
-        kind: 'income',
-        amount: toNum(m[1])!,
-        counterparty: cleanCounterparty(m[2]),
-        date,
-        balanceAfter,
-        refNo,
-      };
+      return { provider: 'BPI', walletKey: 'bpi', kind: 'income', amount: toNum(m[1])!, counterparty: cleanCounterparty(m[2]), ...meta };
     }
   }
 
@@ -209,29 +200,11 @@ export function parseSms(text: string): SmsResult | null {
   if (/\bbdo\b/i.test(t)) {
     let m = /(?:debited|charged|paid|transferred)\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)(?:\s+(?:at|to|for)\s+(.+?))?(?:\s+on\s+\d|\.\s|$)/i.exec(t);
     if (m) {
-      return {
-        provider: 'BDO',
-        walletKey: 'bdo',
-        kind: 'expense',
-        amount: toNum(m[1])!,
-        counterparty: cleanCounterparty(m[2]),
-        date,
-        balanceAfter,
-        refNo,
-      };
+      return { provider: 'BDO', walletKey: 'bdo', kind: 'expense', amount: toNum(m[1])!, counterparty: cleanCounterparty(m[2]), ...meta };
     }
     m = /(?:credited|deposited|received)\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)(?:\s+from\s+(.+?))?(?:\s+on\s+\d|\.\s|$)/i.exec(t);
     if (m) {
-      return {
-        provider: 'BDO',
-        walletKey: 'bdo',
-        kind: 'income',
-        amount: toNum(m[1])!,
-        counterparty: cleanCounterparty(m[2]),
-        date,
-        balanceAfter,
-        refNo,
-      };
+      return { provider: 'BDO', walletKey: 'bdo', kind: 'income', amount: toNum(m[1])!, counterparty: cleanCounterparty(m[2]), ...meta };
     }
   }
 
@@ -239,33 +212,53 @@ export function parseSms(text: string): SmsResult | null {
   if (/\bunionbank\b/i.test(t)) {
     let m = /(?:paid|transferred|sent|debited)\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)\s+(?:to|at)\s+(.+?)(?:\s+on\s+\d|\.\s|$)/i.exec(t);
     if (m) {
-      return {
-        provider: 'UnionBank',
-        walletKey: 'unionbank',
-        kind: 'expense',
-        amount: toNum(m[1])!,
-        counterparty: cleanCounterparty(m[2]),
-        date,
-        balanceAfter,
-        refNo,
-      };
+      return { provider: 'UnionBank', walletKey: 'unionbank', kind: 'expense', amount: toNum(m[1])!, counterparty: cleanCounterparty(m[2]), ...meta };
     }
     m = /(?:received|credited)\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)(?:\s+from\s+(.+?))?(?:\s+on\s+\d|\.\s|$)/i.exec(t);
     if (m) {
-      return {
-        provider: 'UnionBank',
-        walletKey: 'unionbank',
-        kind: 'income',
-        amount: toNum(m[1])!,
-        counterparty: cleanCounterparty(m[2]),
-        date,
-        balanceAfter,
-        refNo,
-      };
+      return { provider: 'UnionBank', walletKey: 'unionbank', kind: 'income', amount: toNum(m[1])!, counterparty: cleanCounterparty(m[2]), ...meta };
     }
   }
 
-  // Generic merchant payment notification if it has "Ref. No." and "You have paid"
+  // --- 6. SeaBank ---
+  if (/\bsea\s?bank\b/i.test(t)) {
+    const res = parseBankStandard(t, 'SeaBank', 'seabank', meta);
+    if (res) return res;
+  }
+
+  // --- 7. GoTyme ---
+  if (/\bgo\s?tyme\b/i.test(t)) {
+    const res = parseBankStandard(t, 'GoTyme', 'gotyme', meta);
+    if (res) return res;
+  }
+
+  // --- 8. Metrobank ---
+  if (/\bmetro\s?bank\b/i.test(t)) {
+    const res = parseBankStandard(t, 'Metrobank', 'metrobank', meta);
+    if (res) return res;
+  }
+
+  // --- 9. RCBC ---
+  if (/\brcbc\b/i.test(t)) {
+    const res = parseBankStandard(t, 'RCBC', 'rcbc', meta);
+    if (res) return res;
+  }
+
+  // --- 10. LandBank / Security Bank / CIMB ---
+  if (/\bland\s?bank\b/i.test(t)) {
+    const res = parseBankStandard(t, 'LandBank', 'landbank', meta);
+    if (res) return res;
+  }
+  if (/\bsecurity\s?bank\b/i.test(t)) {
+    const res = parseBankStandard(t, 'Security Bank', 'securitybank', meta);
+    if (res) return res;
+  }
+  if (/\bcimb\b/i.test(t)) {
+    const res = parseBankStandard(t, 'CIMB', 'cimb', meta);
+    if (res) return res;
+  }
+
+  // --- 11. Generic merchant/bank alert (requires explicit bank/ref/currency alert structure) ---
   if (refNo && /you have paid\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)\s+to\s+(.+?)(?:\s+on\s+\d|\.\s|$)/i.test(t)) {
     const m = /you have paid\s+(?:php|₱)\s*([\d,]+(?:\.\d{1,2})?)\s+to\s+(.+?)(?:\s+on\s+\d|\.\s|$)/i.exec(t)!;
     return {
@@ -274,10 +267,13 @@ export function parseSms(text: string): SmsResult | null {
       kind: 'expense',
       amount: toNum(m[1])!,
       counterparty: cleanCounterparty(m[2]),
-      date,
-      balanceAfter,
-      refNo,
+      ...meta,
     };
+  }
+
+  if (refNo || balanceAfter !== undefined || /\b(?:alert|notification|transaction|account)\b/i.test(t)) {
+    const generic = parseBankStandard(t, 'Bank Alert', 'bank', meta);
+    if (generic) return generic;
   }
 
   return null;
@@ -289,7 +285,7 @@ export interface SmsSample {
   expected: Pick<SmsResult, 'provider' | 'walletKey' | 'kind' | 'amount' | 'refNo'>;
 }
 
-/** Realistic sample notifications for unit tests and the app's "Try sample SMS" button. */
+/** @internal Unit-test fixtures for `scripts/test-nlp.ts`. Not shown in app UI. */
 export const SMS_SAMPLES: SmsSample[] = [
   {
     label: 'GCash sent (Jollibee)',

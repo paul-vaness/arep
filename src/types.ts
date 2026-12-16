@@ -1,15 +1,16 @@
-// Shared domain types for Pip.
+// Shared domain types for eggy.
 
-export type WalletType = 'ewallet' | 'bank' | 'cash' | 'credit';
+export type WalletType = 'ewallet' | 'bank' | 'cash' | 'savings' | 'credit';
 
 export interface Wallet {
   id: string;
-  /** Lowercase key the NLP entity extractor emits, e.g. 'gcash', 'maya', 'bpi', 'bdo', 'cash'. */
-  key: string;
+  /** Lowercase slug used by the NLP entity extractor (auto-derived from name when omitted). */
+  key?: string;
   name: string;
   type: WalletType;
   balance: number;
   color: string;
+  isCustom?: boolean;
 }
 
 export type TxKind = 'expense' | 'income' | 'transfer';
@@ -30,7 +31,13 @@ export const EXPENSE_CATEGORIES = [
   'Others',
 ] as const;
 
-export const INCOME_CATEGORIES = ['Allowance', 'Salary', 'Freelance', 'Gifts Received', 'Other Income'] as const;
+export const INCOME_CATEGORIES = [
+  'Allowance',
+  'Salary',
+  'Freelance',
+  'Gifts Received',
+  'Other Income',
+] as const;
 
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export type IncomeCategory = (typeof INCOME_CATEGORIES)[number];
@@ -112,13 +119,63 @@ export interface Correction {
 
 export type Personality = 'chill' | 'nanay' | 'roast';
 
+export type AvatarId = 'shiba' | 'emerald' | 'night' | 'gold';
+
+export type ProfileCardTheme = 'obsidian' | 'forest' | 'slate';
+
 export type HighlightKey = 'top_spot' | 'monthly_goal' | 'savings_rate' | 'streak' | 'peak_hour' | 'subs';
 
+export interface EggyPetConfig {
+  presetId: string;
+  earsLeft: string;
+  earsRight: string;
+  /** Pair separated by space (e.g. "• •", "ᵔ ᵔ", "◕ ◕", "^ ^", "◉ ◉", "˘ ˘") or single symmetric char */
+  eyes: string;
+  /** e.g. "ᴥ", "ω", "ᴗ", "▽", "‿", "人", "ー" */
+  mouth: string;
+  /** e.g. "", "〃", "˶", "･", "｡" */
+  cheeks: string;
+  /** Hex color for cheeks/accent, e.g. "#00B86B", "#F472B6", "#2563EB", "#EA580C", "#7C3AED", "#0E1111" */
+  accent: string;
+  /** Optional full custom kaomoji typed directly by the user */
+  customText?: string;
+}
+
 export interface UserProfile {
-  displayName: string;
-  username: string;
+  name: string;
+  handle: string;
   bio: string;
-  avatarColor: string;
+  avatarId: AvatarId;
+  photoUri?: string;
+  pet?: EggyPetConfig;
+  cardTheme?: ProfileCardTheme;
+  monthlyBudget: number;
+  primaryGoal: string;
   pinnedBadges: string[];
-  pinnedHighlights: HighlightKey[];
+  highlights: string[];
+  /** Optional legacy pin keys for analytics highlight cards */
+  pinnedHighlights?: HighlightKey[];
+}
+
+export type AchievementCategory = 'start' | 'habits' | 'saving' | 'accounts' | 'eggy';
+
+export interface Achievement {
+  id: string;
+  title: string;
+  desc: string;
+  earned: boolean;
+  unlocked?: boolean;
+  category?: AchievementCategory;
+  progress?: number | string;
+  target?: number;
+  progressLabel?: string;
+  tier?: 'emerald' | 'obsidian' | 'gold' | 'mint';
+  shape?: 'ribbon' | 'shield' | 'star' | 'hex' | 'target' | 'chevron';
+}
+
+export interface FeedbackToast {
+  id: number;
+  title: string;
+  subtitle?: string;
+  kind?: 'success' | 'info' | 'warning';
 }

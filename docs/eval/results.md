@@ -1,21 +1,21 @@
 # Pip NLP Evaluation Results
 
-- **Training time (both Naive Bayes models):** 213.18 ms
-- **Intent model:** 573 training docs, 120 held-out test docs, vocab = 1658
+- **Training time (both Naive Bayes models):** 50.64 ms
+- **Intent model:** 589 training docs, 120 held-out test docs, vocab = 1725
 - **Category model:** 679 training docs, 129 held-out test docs, vocab = 1158
 
 ## 1. Summary vs Keyword-Only Baseline
 
 | Task | Keyword Baseline Acc | Naive Bayes Acc | Naive Bayes Macro-F1 | Improvement |
 |---|---:|---:|---:|---:|
-| Intent Classification (120 test) | 47.5% | **92.5%** | 92.5% | +45.0 pp |
+| Intent Classification (120 test) | 47.5% | **91.7%** | 91.5% | +44.2 pp |
 | Category Classification (129 test) | 64.3% | **93.8%** | 93.6% | +29.5 pp |
 
 ## 2. Intent Classification — Per-Class Metrics
 
 | Intent | Support | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|
-| `expense` | 12 | 75.0% | 100.0% | 85.7% |
+| `expense` | 12 | 85.7% | 100.0% | 92.3% |
 | `income` | 12 | 100.0% | 100.0% | 100.0% |
 | `transfer` | 12 | 100.0% | 100.0% | 100.0% |
 | `lend` | 12 | 100.0% | 100.0% | 100.0% |
@@ -23,8 +23,8 @@
 | `repay_debt` | 12 | 81.8% | 75.0% | 78.3% |
 | `collect_debt` | 12 | 81.8% | 75.0% | 78.3% |
 | `subscription` | 12 | 100.0% | 100.0% | 100.0% |
-| `question` | 12 | 100.0% | 91.7% | 95.7% |
-| `greeting` | 12 | 100.0% | 83.3% | 90.9% |
+| `question` | 12 | 78.6% | 91.7% | 84.6% |
+| `greeting` | 12 | 100.0% | 75.0% | 85.7% |
 
 ### Intent Confusion Matrix (rows = actual, cols = predicted)
 
@@ -39,7 +39,7 @@
 | `collect_debt` | 1 | · | · | · | · | 2 | 9 | · | · | · |
 | `subscription` | · | · | · | · | · | · | · | 12 | · | · |
 | `question` | · | · | · | · | · | · | 1 | · | 11 | · |
-| `greeting` | 2 | · | · | · | · | · | · | · | · | 10 |
+| `greeting` | · | · | · | · | · | · | · | · | 3 | 9 |
 
 ## 3. Category Classification — Per-Class Metrics
 

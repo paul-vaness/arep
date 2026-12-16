@@ -4,9 +4,9 @@ import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 export type ArepIconName =
   | 'home' | 'wallet' | 'activity' | 'profile'
   | 'plus' | 'transfer' | 'sms' | 'ask'
-  | 'bell' | 'settings' | 'search' | 'close' | 'back' | 'forward' | 'chevronRight' | 'chevronDown' | 'chevronUp'
-  | 'edit' | 'clock' | 'spark' | 'shield' | 'award' | 'lock' | 'check' | 'sliders' | 'share'
-  | 'bank' | 'phone' | 'cash' | 'users' | 'doc' | 'cpu'
+  | 'bell' | 'settings' | 'search' | 'close' | 'back' | 'forward' | 'chevronRight' | 'chevronDown' | 'chevronUp' | 'arrowUp'
+  | 'edit' | 'trash' | 'clock' | 'spark' | 'shield' | 'award' | 'lock' | 'check' | 'sliders' | 'share'
+  | 'bank' | 'phone' | 'cash' | 'savings' | 'card' | 'users' | 'doc' | 'cpu'
   | 'coffee' | 'ride' | 'bag' | 'bolt' | 'tag' | 'repeat' | 'signal' | 'heart' | 'book' | 'film' | 'scissors' | 'gift' | 'layers' | 'code';
 
 export interface ArepIconProps {
@@ -17,7 +17,7 @@ export interface ArepIconProps {
 }
 
 /**
- * Bespoke sculpted geometric duotone icon system for arep.
+ * Bespoke sculpted geometric duotone icon system for eggy.
  * 24x24 optical grid, rounded organic silhouettes, 18%-opacity tinted duotone depth,
  * and solid+cutout active states built with native evenodd paths (works on light & dark surfaces).
  */
@@ -273,11 +273,11 @@ export const ArepIcon: React.FC<ArepIconProps> = ({
         if (active) {
           return (
             <G>
-              {/* Sculpted AI companion orb with cutout 4-point star */}
+              {/* Clean minimalist chat bubble with two subtle message line cutouts (zero AI sparkle) */}
               <Path
                 fillRule="evenodd"
                 clipRule="evenodd"
-                d="M12.0 3.2 C16.9 3.2 20.8 7.1 20.8 12.0 C20.8 16.9 16.9 20.8 12.0 20.8 C10.3 20.8 8.7 20.3 7.3 19.5 L4.1 20.4 C3.5 20.6 3.0 20.0 3.2 19.4 L4.1 16.2 C3.4 14.9 3.2 13.5 3.2 12.0 C3.2 7.1 7.1 3.2 12.0 3.2 Z M12.0 7.2 C11.4 9.7 9.7 11.4 7.2 12.0 C9.7 12.6 11.4 14.3 12.0 16.8 C12.6 14.3 14.3 12.6 16.8 12.0 C14.3 11.4 12.6 9.7 12.0 7.2 Z"
+                d="M7.2 4.0 H16.8 C19.1 4.0 21.0 5.9 21.0 8.2 V13.8 C21.0 16.1 19.1 18.0 16.8 18.0 H10.0 L5.4 20.6 C4.6 21.0 3.6 20.4 3.6 19.5 V8.2 C3.6 5.9 5.2 4.0 7.2 4.0 Z M8.2 8.7 C7.6 8.7 7.2 9.1 7.2 9.7 C7.2 10.3 7.6 10.7 8.2 10.7 H15.8 C16.4 10.7 16.8 10.3 16.8 9.7 C16.8 9.1 16.4 8.7 15.8 8.7 Z M8.2 12.5 C7.6 12.5 7.2 12.9 7.2 13.5 C7.2 14.1 7.6 14.5 8.2 14.5 H13.4 C14.0 14.5 14.4 14.1 14.4 13.5 C14.4 12.9 14.0 12.5 13.4 12.5 Z"
                 fill={color}
               />
             </G>
@@ -285,8 +285,9 @@ export const ArepIcon: React.FC<ArepIconProps> = ({
         }
         return (
           <G>
+            {/* Clean minimalist speech bubble with two crisp horizontal message lines */}
             <Path
-              d="M12.0 3.6 C16.6 3.6 20.4 7.4 20.4 12.0 C20.4 16.6 16.6 20.4 12.0 20.4 C10.4 20.4 8.9 19.9 7.6 19.1 L4.4 20.0 C3.9 20.1 3.5 19.7 3.6 19.2 L4.5 16.0 C3.9 14.8 3.6 13.4 3.6 12.0 C3.6 7.4 7.4 3.6 12.0 3.6 Z"
+              d="M7.2 4.4 H16.8 C18.9 4.4 20.6 6.1 20.6 8.2 V13.8 C20.6 15.9 18.9 17.6 16.8 17.6 H9.8 L5.4 20.2 C4.6 20.6 3.8 20.0 3.8 19.1 V8.2 C3.8 6.1 5.3 4.4 7.2 4.4 Z"
               fill={color}
               fillOpacity={duo}
               stroke={color}
@@ -294,10 +295,8 @@ export const ArepIcon: React.FC<ArepIconProps> = ({
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-            <Path
-              d="M12.0 7.6 C11.5 9.8 9.8 11.5 7.6 12.0 C9.8 12.5 11.5 14.2 12.0 16.4 C12.5 14.2 14.2 12.5 16.4 12.0 C14.2 11.5 12.5 9.8 12.0 7.6 Z"
-              fill={color}
-            />
+            <Line x1={8.2} y1={9.6} x2={15.8} y2={9.6} stroke={color} strokeWidth={sw} strokeLinecap="round" />
+            <Line x1={8.2} y1={13.2} x2={13.2} y2={13.2} stroke={color} strokeWidth={sw} strokeLinecap="round" />
           </G>
         );
 
@@ -383,6 +382,14 @@ export const ArepIcon: React.FC<ArepIconProps> = ({
           <Path d="M6.4 14.6 L12.0 9.0 L17.6 14.6" fill="none" stroke={color} strokeWidth={2.0} strokeLinecap="round" strokeLinejoin="round" />
         );
 
+      case 'arrowUp':
+        return (
+          <G>
+            <Line x1={12} y1={18.6} x2={12} y2={5.8} stroke={color} strokeWidth={2.1} strokeLinecap="round" />
+            <Path d="M6.8 11.0 L12.0 5.6 L17.2 11.0" fill="none" stroke={color} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
+          </G>
+        );
+
       /* ── Actions & Status (9) ───────────────────────────────────────── */
       case 'edit':
         return (
@@ -401,6 +408,24 @@ export const ArepIcon: React.FC<ArepIconProps> = ({
           </G>
         );
 
+      case 'trash':
+        return (
+          <G>
+            <Path d="M4.6 7.0 H19.4" stroke={color} strokeWidth={sw} strokeLinecap="round" />
+            <Path d="M9.4 7.0 V5.2 C9.4 4.3 10.1 3.6 11.0 3.6 H13.0 C13.9 3.6 14.6 4.3 14.6 5.2 V7.0" fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round" />
+            <Path
+              d="M6.6 7.0 L7.4 18.0 C7.5 19.3 8.5 20.2 9.8 20.2 H14.2 C15.5 20.2 16.5 19.3 16.6 18.0 L17.4 7.0 Z"
+              fill={color}
+              fillOpacity={duo}
+              stroke={color}
+              strokeWidth={sw}
+              strokeLinejoin="round"
+            />
+            <Line x1={10.2} y1={11.0} x2={10.5} y2={16.4} stroke={color} strokeWidth={1.65} strokeLinecap="round" />
+            <Line x1={13.8} y1={11.0} x2={13.5} y2={16.4} stroke={color} strokeWidth={1.65} strokeLinecap="round" />
+          </G>
+        );
+
       case 'clock':
         return (
           <G>
@@ -413,17 +438,15 @@ export const ArepIcon: React.FC<ArepIconProps> = ({
       case 'spark':
         return (
           <G>
+            {/* Clean minimalist pulse-trend mark (replaces legacy AI sparkle) */}
+            <Circle cx={12} cy={12} r={8.2} fill={color} fillOpacity={active ? 0.24 : duo} stroke={color} strokeWidth={sw} />
             <Path
-              d="M11.2 3.8 C10.6 7.8 7.8 10.6 3.8 11.2 C7.8 11.8 10.6 14.6 11.2 18.6 C11.8 14.6 14.6 11.8 18.6 11.2 C14.6 10.6 11.8 7.8 11.2 3.8 Z"
-              fill={color}
-              fillOpacity={active ? 0.95 : 0.22}
+              d="M7.6 13.8 L10.6 10.8 L12.9 13.1 L16.5 9.2"
+              fill="none"
               stroke={color}
               strokeWidth={sw}
+              strokeLinecap="round"
               strokeLinejoin="round"
-            />
-            <Path
-              d="M18.2 15.0 C18.0 16.4 17.0 17.4 15.6 17.6 C17.0 17.8 18.0 18.8 18.2 20.2 C18.4 18.8 19.4 17.8 20.8 17.6 C19.4 17.4 18.4 16.4 18.2 15.0 Z"
-              fill={color}
             />
           </G>
         );
@@ -527,6 +550,32 @@ export const ArepIcon: React.FC<ArepIconProps> = ({
             <Circle cx={12} cy={12} r={2.7} fill="none" stroke={color} strokeWidth={sw} />
             <Circle cx={6.4} cy={12} r={0.9} fill={color} />
             <Circle cx={17.6} cy={12} r={0.9} fill={color} />
+          </G>
+        );
+
+      case 'savings':
+        return (
+          <G>
+            <Path
+              d="M12.0 3.6 C15.2 3.6 18.0 5.4 19.2 8.2 H20.4 C20.8 8.2 21.0 8.5 21.0 8.9 V12.4 C21.0 12.8 20.8 13.1 20.4 13.1 H19.0 C18.3 15.2 17.0 16.8 15.2 17.8 V19.6 C15.2 20.0 14.9 20.4 14.4 20.4 H12.8 C12.4 20.4 12.1 20.1 12.0 19.7 L11.8 18.6 H9.2 L9.0 19.7 C8.9 20.1 8.6 20.4 8.2 20.4 H6.6 C6.1 20.4 5.8 20.0 5.8 19.6 V16.8 C4.4 15.4 3.6 13.5 3.6 11.4 C3.6 7.0 7.4 3.6 12.0 3.6 Z"
+              fill={color}
+              fillOpacity={duo}
+              stroke={color}
+              strokeWidth={sw}
+              strokeLinejoin="round"
+            />
+            <Line x1={9.4} y1={7.8} x2={13.6} y2={7.8} stroke={color} strokeWidth={sw} strokeLinecap="round" />
+            <Circle cx={15.8} cy={10.4} r={1.0} fill={color} />
+          </G>
+        );
+
+      case 'card':
+        return (
+          <G>
+            <Rect x={3.2} y={5.6} width={17.6} height={12.8} rx={2.8} fill={color} fillOpacity={duo} stroke={color} strokeWidth={sw} />
+            <Line x1={3.4} y1={10.0} x2={20.6} y2={10.0} stroke={color} strokeWidth={sw} />
+            <Line x1={6.6} y1={14.6} x2={10.6} y2={14.6} stroke={color} strokeWidth={sw} strokeLinecap="round" />
+            <Circle cx={16.6} cy={14.6} r={1.2} fill={color} />
           </G>
         );
 

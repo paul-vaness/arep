@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import type { ArepIconName } from './components/ArepIcons';
 import type { Category } from './types';
 
@@ -9,35 +10,48 @@ export type IconName = ArepIconName;
  */
 export const C = {
   bg: '#FFFFFF',          // Pure white crisp fintech canvas
+  webBackdrop: '#F5F7F6', // Subtle desktop outer backdrop around centered mobile frame
   surface: '#FFFFFF',     // Primary elevated surface
   mist: '#F5F7F6',        // Soft cool sage-mist panels & icon circles
   recessed: '#EDF1EF',    // Tracks & muted chips
-  border: '#E8ECEA',      // Crisp subtle hairline border
+  border: '#E7ECE9',      // Crisp subtle hairline border
   ink: '#0E1111',         // Deep obsidian ink
-  ink2: '#5B6460',        // Secondary slate-sage ink
-  ink3: '#8F9894',        // Subtle label / placeholder ink
+  ink2: '#5A6660',        // Secondary slate-sage ink
+  ink3: '#6E7A74',        // Subtle label / placeholder ink
   accent: '#00B86B',      // Vibrant Maya Emerald primary brand accent
   accentDeep: '#009958',  // Pressed / deeper emerald
   accentTint: '#E6F8F0',  // Soft mint pedestal & active tint
   amber: '#D4A853',       // Warm brushed brass-gold highlight
-  amberTint: '#FEF3C7',   // Soft amber tint
+  amberTint: '#FEF5E0',   // Soft amber tint
   warn: '#D97706',        // Clean amber warning
   warnTint: '#FEF3C7',    // Soft amber pill
   danger: '#DC2626',      // Crisp red alert
   dangerTint: '#FEE2E2',  // Soft red tint
+  info: '#0284C7',        // Calm sky blue info
+  infoTint: '#E0F2FE',    // Soft sky tint
   obsidian: '#0E1111',    // Dark membership card & Year in Review stage
-  obsidianCard: '#191D1C',
-  obsidianLine: '#2A302E',
+  obsidianCard: '#171C1A',
+  obsidianLine: '#262E2B',
   emeraldBright: '#00D67E', // Bright emerald highlight on dark stages
   brass: '#D4A853',
 };
 
+const WEB_SANS_FALLBACK =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+
+/**
+ * Plus Jakarta Sans natively includes the Philippine Peso glyph (₱, U+20B1)
+ * across all four weights (400–700), guaranteeing ₱ and digits render in the
+ * exact same geometric sans-serif typeface on Web, Android, and iOS.
+ */
 export const F = {
-  regular: 'Outfit_400Regular',
-  medium: 'Outfit_500Medium',
-  semi: 'Outfit_600SemiBold',
-  bold: 'Outfit_700Bold',
+  regular: Platform.OS === 'web' ? `PlusJakartaSans_400Regular, ${WEB_SANS_FALLBACK}` : 'PlusJakartaSans_400Regular',
+  medium: Platform.OS === 'web' ? `PlusJakartaSans_500Medium, ${WEB_SANS_FALLBACK}` : 'PlusJakartaSans_500Medium',
+  semi: Platform.OS === 'web' ? `PlusJakartaSans_600SemiBold, ${WEB_SANS_FALLBACK}` : 'PlusJakartaSans_600SemiBold',
+  bold: Platform.OS === 'web' ? `PlusJakartaSans_700Bold, ${WEB_SANS_FALLBACK}` : 'PlusJakartaSans_700Bold',
 };
+
+export const font = F;
 
 export const TABULAR = { fontVariant: ['tabular-nums'] as ('tabular-nums')[] };
 

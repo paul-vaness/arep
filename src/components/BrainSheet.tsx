@@ -27,7 +27,11 @@ const TONES: { id: Personality; label: string; desc: string }[] = [
 ];
 
 export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, onToast, onPreviewWrapped }) => {
-  const { personality, setPersonality, corrections, resetDemo, startFresh, addSubscription, wallets } = usePipStore();
+  const personality = usePipStore((s) => s.personality);
+  const setPersonality = usePipStore((s) => s.setPersonality);
+  const corrections = usePipStore((s) => s.corrections);
+  const addSubscription = usePipStore((s) => s.addSubscription);
+  const wallets = usePipStore((s) => s.wallets);
   const [showTech, setShowTech] = useState(false);
 
   const stats = brain.stats();
@@ -90,13 +94,17 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
           <View style={styles.kvRow}>
             <Text style={styles.kvLbl}>Heaviest day</Text>
             <Text style={[styles.kvVal, TABULAR]}>
-              {habits.topWeekday.day}s · {peso(habits.topWeekday.avg)}/day ({habits.topWeekday.ratio}×)
+              {habits.topWeekday.avg > 0
+                ? `${habits.topWeekday.day}s · ${peso(habits.topWeekday.avg)}/day (${habits.topWeekday.ratio}×)`
+                : 'Not enough data yet'}
             </Text>
           </View>
           <View style={[styles.kvRow, styles.hairlineTop]}>
             <Text style={styles.kvLbl}>Most active hour</Text>
             <Text style={[styles.kvVal, TABULAR]}>
-              {habits.peakHour.label} · {habits.peakHour.count} entries
+              {habits.peakHour.count > 0
+                ? `${habits.peakHour.label} · ${habits.peakHour.count} entries`
+                : 'Not enough data yet'}
             </Text>
           </View>
           <View style={[styles.kvRow, styles.hairlineTop]}>
@@ -147,12 +155,14 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
                       amount: r.avgAmount,
                       cycle: 'monthly',
                       nextDue: addCycle(new Date().toISOString(), 'monthly'),
-                      walletId: wallets[0]?.id ?? 'w_gcash',
+                      walletId: wallets[0]?.id ?? '',
                       active: true,
                     });
                     onToast(`Tracking ${r.merchant}`);
                   }}
-                  style={styles.outlineBtn}
+                  style={({ pressed }) => [styles.outlineBtn, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Track ${r.merchant} as subscription`}
                 >
                   <Text style={styles.outlineBtnTxt}>Track</Text>
                 </Pressable>
@@ -166,8 +176,8 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
       <View style={styles.section}>
         <Text style={styles.kicker}>PERSONALIZATION</Text>
         <Text style={styles.body}>
-          Arep remembers <Text style={styles.bold}>{corrections.length}</Text> custom{' '}
-          {corrections.length === 1 ? 'spot' : 'spots'} from your edits.
+          Eggy remembers <Text style={styles.bold}>{corrections.length}</Text> category{' '}
+          {corrections.length === 1 ? 'correction' : 'corrections'} from your edits.
         </Text>
         {corrections.length > 0 && (
           <View style={{ marginTop: 6, gap: 3 }}>
@@ -191,6 +201,8 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
                   onToast(`Tone set to ${t.label}`);
                 }}
                 style={[styles.toneTab, on && styles.toneTabOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
               >
                 <Text style={[styles.toneLbl, on && styles.toneLblOn]}>{t.label}</Text>
                 <Text style={[styles.toneDesc, on && styles.toneDescOn]}>{t.desc}</Text>
@@ -199,55 +211,39 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
           })}
         </View>
 
-        {/* Bottom settings hairline rows */}
-        <View style={styles.settingsList}>
-          {onPreviewWrapped && (
+        {/* Year in Review preview link */}
+        {onPreviewWrapped && (
+          <View style={styles.settingsList}>
             <Pressable
               onPress={() => {
                 onClose();
                 onPreviewWrapped();
               }}
-              style={[styles.settingRow, styles.hairlineTop]}
+              style={({ pressed }) => [styles.settingRow, styles.hairlineTop, pressed && styles.pressed]}
+              accessibilityRole="button"
             >
               <Text style={styles.settingTxt}>
                 Preview {year} Year in Review{' '}
-                <Text style={styles.settingMuted}>(normally Dec 31 – Jan 1)</Text>
+                <Text style={styles.settingMuted}>(auto-appears Dec 31 – Jan 1)</Text>
               </Text>
               <ArepIcon name="chevronRight" size={16} color={C.ink3} />
             </Pressable>
-          )}
-
-          <View style={[styles.actionRow, styles.hairlineTop]}>
-            <Pressable
-              onPress={() => {
-                resetDemo();
-                onToast('Loaded sample history');
-              }}
-              style={styles.actionHalf}
-            >
-              <Text style={styles.actionTxt}>Load sample history</Text>
-            </Pressable>
-            <View style={styles.vDivider} />
-            <Pressable
-              onPress={() => {
-                startFresh();
-                onToast('Reset to empty accounts');
-              }}
-              style={styles.actionHalf}
-            >
-              <Text style={[styles.actionTxt, { color: C.danger }]}>Start fresh</Text>
-            </Pressable>
           </View>
-        </View>
+        )}
       </View>
 
       {/* 4. Quiet Technical AI Inspector Toggle */}
       <View style={styles.section}>
-        <Pressable onPress={() => setShowTech((v) => !v)} style={styles.techHeader}>
+        <Pressable
+          onPress={() => setShowTech((v) => !v)}
+          style={({ pressed }) => [styles.techHeader, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showTech }}
+        >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <ArepIcon name="cpu" size={15} color={C.ink2} />
             <Text style={styles.techHeaderTxt}>
-              {showTech ? 'Hide technical AI details' : 'Show technical AI details'}
+              {showTech ? 'Hide scoring details' : 'Show how scoring works'}
             </Text>
           </View>
           <ArepIcon name={showTech ? 'chevronUp' : 'chevronDown'} size={15} color={C.ink2} />
@@ -350,6 +346,7 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
 };
 
 const styles = StyleSheet.create({
+  pressed: { opacity: 0.6 },
   firstSection: { paddingBottom: 16 },
   section: {
     paddingVertical: 16,

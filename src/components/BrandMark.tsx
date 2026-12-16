@@ -7,7 +7,7 @@ import { C, F } from '../theme';
 const FACE_ICON = require('../../assets/arep/face-icon.png');
 
 /**
- * Clean geometric arep. wordmark with signature Maya-emerald dot.
+ * Clean geometric eggy. wordmark with signature Maya-emerald dot.
  * Wordmark-only by default (showMark = false) so top bars stay ultra-clean.
  */
 export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boolean }> = ({
@@ -25,7 +25,7 @@ export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boo
       )}
       <View style={styles.wordWrap}>
         <Text style={[styles.logoText, { fontSize: size, lineHeight: Math.round(size * 1.1), color: light ? '#FFFFFF' : C.ink }]}>
-          arep
+          eggy
         </Text>
         <View
           style={[
@@ -34,7 +34,7 @@ export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boo
               width: Math.max(5.5, Math.round(size * 0.24)),
               height: Math.max(5.5, Math.round(size * 0.24)),
               borderRadius: 99,
-              marginBottom: Math.round(size * 0.14),
+              marginBottom: Math.round(size * 0.16),
               backgroundColor: light ? '#A7F3D0' : C.accent,
             },
           ]}
@@ -43,6 +43,8 @@ export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boo
     </View>
   );
 };
+
+export const EggyLogo = ArepLogo;
 
 // Maya Emerald, Obsidian, Brushed Gold, and Fresh Mint achievement medal tiers
 const TIER_COLORS: Record<MedalTier, { outer: string; inner: string; accent: string }> = {
@@ -63,7 +65,7 @@ export const BadgeMedal: React.FC<{
 }> = ({ tier, shape, earned, size = 44 }) => {
   const pal = earned
     ? TIER_COLORS[tier]
-    : { outer: '#DCE3E0', inner: '#EDF1EF', accent: '#FFFFFF' };
+    : { outer: '#C3CEC8', inner: '#E6ECE9', accent: '#7C8983' };
 
   return (
     <Svg width={size} height={size} viewBox="0 0 48 48">

@@ -1,9 +1,9 @@
 /**
- * Plain-language analytics, reminders, habits, milestones, and Year in Review for Arep.
- * Zero emojis, zero unnecessary jargon.
+ * Plain-language analytics, reminders, habits, milestones, conversational Eggy speech bubbles, and Year in Review for eggy.
+ * Zero emojis, zero unnecessary jargon, and honest empty-state handling when 0 entries exist.
  */
 import { nextBillDue } from '../ai/fuzzy/moneyHealth';
-import type { Bill, Budget, Category, Goal, Loan, Personality, Subscription, Transaction, Wallet } from '../types';
+import type { Bill, Budget, Category, Goal, Loan, Personality, Subscription, Transaction, UserProfile, Wallet } from '../types';
 import { DAY, MONTHS_LONG, WEEKDAYS_LONG, dueLabel, peso, startOfDay } from '../utils/format';
 
 export interface QuickLogItem {
@@ -25,6 +25,10 @@ export function isWrappedSeason(now: Date = new Date()): boolean {
 const EXCLUDED_QUICK_CATS = new Set<Category>(['Bills', 'Subscriptions', 'Utang', 'Transfer']);
 const EXCLUDED_QUICK_MERCHANT = /rent|tuition|meralco|converge|maynilad|pldt|netflix|spotify|youtube|icloud/i;
 
+function safeRound(n: number): number {
+  return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
 function shortMerchantLabel(merchant: string): string {
   const cleaned = merchant
     .trim()
@@ -36,7 +40,8 @@ function shortMerchantLabel(merchant: string): string {
 }
 
 function representativeAmount(amounts: number[]): number {
-  const rounded = amounts.map((a) => Math.round(a));
+  if (amounts.length === 0) return 0;
+  const rounded = amounts.map((a) => safeRound(a));
   const freq = new Map<number, number>();
   let modeVal = rounded[0];
   let modeCount = 0;
@@ -76,7 +81,7 @@ function mostCommon<T>(items: T[]): T {
  * Excludes rent/tuition/bills and entries over ₱1,500 so quick-logs stay everyday.
  */
 export function getFrequentQuickLogs(transactions: Transaction[], limit = 4): QuickLogItem[] {
-  if (limit <= 0) return [];
+  if (limit <= 0 || transactions.length === 0) return [];
 
   const groups = new Map<
     string,
@@ -220,7 +225,7 @@ export function getReminders(
         kind: 'bill',
         urgency: diff <= 2 ? 'high' : 'med',
         title: `${b.name} · ${peso(b.amount)} ${dueLabel(due.toISOString(), now)}`,
-        subtitle: `Monthly bill`,
+        subtitle: 'Monthly bill',
         amount: b.amount,
         dueDate: due.toISOString(),
         targetId: b.id,
@@ -233,7 +238,7 @@ export function getReminders(
     if (l.direction === 'owe' && l.dueDate) {
       const diff = Math.round((startOfDay(new Date(l.dueDate)).getTime() - t) / DAY);
       if (diff <= 10) {
-        const amt = l.installment ? l.installment.amountEach : l.principal - l.paid;
+        const amt = l.installment ? l.installment.amountEach : Math.max(0, l.principal - l.paid);
         out.push({
           id: `rem_loan_${l.id}`,
           kind: 'loan',
@@ -241,7 +246,7 @@ export function getReminders(
           title: `${l.person} · ${peso(amt)} ${dueLabel(l.dueDate, now)}`,
           subtitle: l.installment
             ? `Installment ${l.installment.paidCount + 1} of ${l.installment.count}`
-            : `Remaining balance`,
+            : 'Remaining balance',
           amount: amt,
           dueDate: l.dueDate,
           targetId: l.id,
@@ -251,13 +256,14 @@ export function getReminders(
     if (l.direction === 'owed') {
       const ageDays = Math.floor((now.getTime() - new Date(l.createdAt).getTime()) / DAY);
       if (ageDays >= 7) {
+        const remaining = Math.max(0, l.principal - l.paid);
         out.push({
           id: `rem_collect_${l.id}`,
           kind: 'loan',
           urgency: 'low',
-          title: `${l.person} owes you ${peso(l.principal - l.paid)}`,
+          title: `${l.person} owes you ${peso(remaining)}`,
           subtitle: `${ageDays} days ago${l.note ? ` · ${l.note}` : ''}`,
-          amount: l.principal - l.paid,
+          amount: remaining,
           targetId: l.id,
         });
       }
@@ -272,8 +278,9 @@ export function getReminders(
     }
   }
   for (const b of s.budgets) {
+    if (b.limit <= 0) continue;
     const spent = byCat.get(b.category) ?? 0;
-    const ratio = spent / Math.max(1, b.limit);
+    const ratio = spent / b.limit;
     if (ratio >= 0.8) {
       out.push({
         id: `rem_bud_${b.category}`,
@@ -314,12 +321,34 @@ export function computeHabits(
 ): HabitSummary {
   const expenses = transactions.filter((t) => t.kind === 'expense');
 
+  if (expenses.length === 0 && transactions.length === 0) {
+    const totalSavedGoals = safeRound(goals.reduce((a, g) => a + g.saved, 0));
+    return {
+      topWeekday: { day: 'None', avg: 0, ratio: 0 },
+      peakHour: { hour: 0, label: '—', count: 0 },
+      monthForecast: 0,
+      dailyAvg: 0,
+      anomalies: [],
+      recurringCandidates: [],
+      streakDays: 0,
+      noSpendDaysThisMonth: 0,
+      milestones: [
+        { id: 'streak7', title: '7-Day Streak', desc: 'Log activity 7 days straight', earned: false },
+        { id: 'mtmonk', title: 'Milk Tea Pause', desc: '5+ days without milk tea', earned: false },
+        { id: 'saved5k', title: '5K Saved', desc: '₱5,000+ across savings goals', earned: totalSavedGoals >= 5000 },
+        { id: 'nospend', title: 'Zero-Spend Day', desc: 'At least one ₱0 spend day this month', earned: false },
+        { id: 'tracker', title: 'Consistent Logger', desc: 'Track 50+ entries', earned: false },
+      ],
+    };
+  }
+
   const dowTotals = Array(7).fill(0);
   const dowDays = Array.from({ length: 7 }, () => new Set<string>());
   const hourCounts = Array(24).fill(0);
 
   for (const tx of expenses) {
     const d = new Date(tx.date);
+    if (Number.isNaN(d.getTime())) continue;
     const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
     dowTotals[d.getDay()] += tx.amount;
     dowDays[d.getDay()].add(key);
@@ -327,12 +356,13 @@ export function computeHabits(
   }
 
   const dowAvgs = dowTotals.map((tot, i) => (dowDays[i].size ? tot / dowDays[i].size : 0));
-  const overallDowAvg = dowAvgs.reduce((a, b) => a + b, 0) / Math.max(1, dowAvgs.filter((x) => x > 0).length);
+  const activeDowCount = dowAvgs.filter((x) => x > 0).length;
+  const overallDowAvg = activeDowCount > 0 ? dowAvgs.reduce((a, b) => a + b, 0) / activeDowCount : 0;
   let bestDow = 0;
   for (let i = 1; i < 7; i++) if (dowAvgs[i] > dowAvgs[bestDow]) bestDow = i;
 
-  let peakH = 12;
-  for (let h = 0; h < 24; h++) if (hourCounts[h] > hourCounts[peakH]) peakH = h;
+  let peakH = 0;
+  for (let h = 1; h < 24; h++) if (hourCounts[h] > hourCounts[peakH]) peakH = h;
 
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -340,7 +370,7 @@ export function computeHabits(
   const monthExpenses = expenses.filter((t) => new Date(t.date).getTime() >= monthStart);
   const monthTotal = monthExpenses.reduce((a, t) => a + t.amount, 0);
   const dailyAvg = monthTotal / daysElapsed;
-  const monthForecast = Math.round(dailyAvg * daysInMonth);
+  const monthForecast = safeRound(dailyAvg * daysInMonth);
 
   const byCat = new Map<string, number[]>();
   for (const tx of expenses) {
@@ -358,7 +388,7 @@ export function computeHabits(
     const sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length);
     if (sd > 10) {
       const z = (tx.amount - mean) / sd;
-      if (z >= 2.2) anomalies.push({ tx, zScore: Math.round(z * 10) / 10, catMean: Math.round(mean) });
+      if (z >= 2.2) anomalies.push({ tx, zScore: Math.round(z * 10) / 10, catMean: safeRound(mean) });
     }
   }
   anomalies.sort((a, b) => b.zScore - a.zScore);
@@ -381,14 +411,14 @@ export function computeHabits(
     for (let i = 1; i < sorted.length; i++) {
       gaps.push((new Date(sorted[i].date).getTime() - new Date(sorted[i - 1].date).getTime()) / DAY);
     }
-    const avgGap = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+    const avgGap = gaps.reduce((a, b) => a + b, 0) / Math.max(1, gaps.length);
     const avgAmt = list.reduce((a, t) => a + t.amount, 0) / list.length;
     const consistentAmt = list.every((t) => Math.abs(t.amount - avgAmt) / Math.max(1, avgAmt) < 0.25);
     if (consistentAmt && avgGap >= 24 && avgGap <= 36) {
       recurringCandidates.push({
         merchant,
-        avgAmount: Math.round(avgAmt),
-        avgGapDays: Math.round(avgGap),
+        avgAmount: safeRound(avgAmt),
+        avgGapDays: safeRound(avgGap),
         occurrences: list.length,
       });
     }
@@ -403,31 +433,56 @@ export function computeHabits(
     cursor -= DAY;
   }
 
-  const expDaySet = new Set(monthExpenses.map((t) => new Date(t.date).getDate()));
+  // Count zero-spend days only from the user's earliest activity date in this month onward
+  const monthTxs = transactions.filter((t) => new Date(t.date).getTime() >= monthStart);
   let noSpendDaysThisMonth = 0;
-  for (let d = 1; d <= now.getDate(); d++) if (!expDaySet.has(d)) noSpendDaysThisMonth++;
+  if (monthTxs.length > 0) {
+    const earliestDay = monthTxs.reduce(
+      (minD, t) => Math.min(minD, new Date(t.date).getDate()),
+      now.getDate(),
+    );
+    const expDaySet = new Set(monthExpenses.map((t) => new Date(t.date).getDate()));
+    for (let d = earliestDay; d <= now.getDate(); d++) {
+      if (!expDaySet.has(d)) noSpendDaysThisMonth++;
+    }
+  }
 
-  const lastMt = expenses.find((t) => /milk ?tea|coco|macao|gong cha|tiger sugar|chatime/i.test(`${t.merchant ?? ''} ${t.note ?? ''}`));
-  const mtDays = lastMt ? Math.floor((now.getTime() - new Date(lastMt.date).getTime()) / DAY) : 30;
-  const totalSavedGoals = goals.reduce((a, g) => a + g.saved, 0);
+  const lastMt = expenses.find((t) =>
+    /milk ?tea|coco|macao|gong cha|tiger sugar|chatime/i.test(`${t.merchant ?? ''} ${t.note ?? ''}`),
+  );
+  const mtDays = lastMt ? Math.floor((now.getTime() - new Date(lastMt.date).getTime()) / DAY) : 0;
+  const totalSavedGoals = safeRound(goals.reduce((a, g) => a + g.saved, 0));
 
   const milestones = [
     { id: 'streak7', title: '7-Day Streak', desc: 'Log activity 7 days straight', earned: streakDays >= 7 },
-    { id: 'mtmonk', title: 'Milk Tea Pause', desc: '5+ days without milk tea', earned: mtDays >= 5 },
+    {
+      id: 'mtmonk',
+      title: 'Milk Tea Pause',
+      desc: '5+ days without milk tea',
+      earned: expenses.length >= 5 && (!lastMt || mtDays >= 5),
+    },
     { id: 'saved5k', title: '5K Saved', desc: '₱5,000+ across savings goals', earned: totalSavedGoals >= 5000 },
     { id: 'nospend', title: 'Zero-Spend Day', desc: 'At least one ₱0 spend day this month', earned: noSpendDaysThisMonth >= 1 },
     { id: 'tracker', title: 'Consistent Logger', desc: 'Track 50+ entries', earned: transactions.length >= 50 },
   ];
 
+  const hasExpenses = expenses.length > 0;
+  const topRatio =
+    hasExpenses && overallDowAvg > 0 ? Math.round((dowAvgs[bestDow] / overallDowAvg) * 10) / 10 : 0;
+
   return {
     topWeekday: {
-      day: WEEKDAYS_LONG[bestDow],
-      avg: Math.round(dowAvgs[bestDow]),
-      ratio: Math.round((dowAvgs[bestDow] / Math.max(1, overallDowAvg)) * 10) / 10,
+      day: hasExpenses ? WEEKDAYS_LONG[bestDow] : 'None',
+      avg: hasExpenses ? safeRound(dowAvgs[bestDow]) : 0,
+      ratio: topRatio,
     },
-    peakHour: { hour: peakH, label: formatHour(peakH), count: hourCounts[peakH] },
+    peakHour: {
+      hour: peakH,
+      label: hasExpenses && hourCounts[peakH] > 0 ? formatHour(peakH) : '—',
+      count: hourCounts[peakH],
+    },
     monthForecast,
-    dailyAvg: Math.round(dailyAvg),
+    dailyAvg: safeRound(dailyAvg),
     anomalies: anomalies.slice(0, 3),
     recurringCandidates: recurringCandidates.slice(0, 3),
     streakDays,
@@ -444,6 +499,9 @@ export function funConversion(amount: number, seed = 0): FunConversion {
     { item: 'iced coffees', unitPrice: 165 },
   ];
   const choice = items[seed % items.length];
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ...choice, count: 0, sentence: `0 ${choice.item}` };
+  }
   const count = Math.max(1, Math.round(amount / choice.unitPrice));
   return {
     ...choice,
@@ -480,9 +538,9 @@ export function arepRemark(
     if (healthScore >= 50) return `Watch the small expenses (${healthScore}/100). Cook at home when you can.`;
     return `${healthScore}/100 is getting tight. Cut non-essentials this week.`;
   }
-  if (healthScore >= 80) return `Strong shape · ${streak}-day logging streak.`;
-  if (healthScore >= 55) return `On pace and upcoming bills are covered.`;
-  return `Balance is running lean against upcoming bills.`;
+  if (healthScore >= 80) return streak > 0 ? `Strong shape · ${streak}-day logging streak.` : 'Strong shape so far.';
+  if (healthScore >= 55) return 'On pace and upcoming bills are covered.';
+  return 'Balance is running lean against upcoming bills.';
 }
 
 export function computeWrapped(
@@ -493,8 +551,8 @@ export function computeWrapped(
   const expenses = yearTxs.filter((t) => t.kind === 'expense');
   const incomes = yearTxs.filter((t) => t.kind === 'income');
 
-  const totalSpent = Math.round(expenses.reduce((a, t) => a + t.amount, 0));
-  const totalIncome = Math.round(incomes.reduce((a, t) => a + t.amount, 0));
+  const totalSpent = safeRound(expenses.reduce((a, t) => a + t.amount, 0));
+  const totalIncome = safeRound(incomes.reduce((a, t) => a + t.amount, 0));
   const totalSaved = Math.max(0, totalIncome - totalSpent);
 
   const byMerch = new Map<string, { total: number; count: number }>();
@@ -504,23 +562,24 @@ export function computeWrapped(
     byMerch.set(k, { total: prev.total + t.amount, count: prev.count + 1 });
   }
   const topMerchants = Array.from(byMerch.entries())
-    .map(([name, v]) => ({ name, total: Math.round(v.total), count: v.count }))
+    .map(([name, v]) => ({ name, total: safeRound(v.total), count: v.count }))
     .sort((a, b) => b.total - a.total)
     .slice(0, 5);
 
   const byCat = new Map<string, number>();
   for (const t of expenses) byCat.set(t.category, (byCat.get(t.category) ?? 0) + t.amount);
-  const topCatEntry = Array.from(byCat.entries()).sort((a, b) => b[1] - a[1])[0] ?? ['Food', 0];
+  const topCatEntry = Array.from(byCat.entries()).sort((a, b) => b[1] - a[1])[0];
   const topCategory = {
-    name: topCatEntry[0],
-    total: Math.round(topCatEntry[1]),
-    share: totalSpent > 0 ? Math.round((topCatEntry[1] / totalSpent) * 100) : 0,
-    conversion: funConversion(topCatEntry[1], 0),
+    name: topCatEntry?.[0] ?? 'None yet',
+    total: safeRound(topCatEntry?.[1] ?? 0),
+    share: totalSpent > 0 && topCatEntry ? Math.round((topCatEntry[1] / totalSpent) * 100) : 0,
+    conversion: funConversion(topCatEntry?.[1] ?? 0, 0),
   };
 
   const byDay = new Map<string, { total: number; items: string[] }>();
   for (const t of expenses) {
     const d = new Date(t.date);
+    if (Number.isNaN(d.getTime())) continue;
     const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const prev = byDay.get(k) ?? { total: 0, items: [] };
     prev.total += t.amount;
@@ -528,20 +587,25 @@ export function computeWrapped(
     byDay.set(k, prev);
   }
   const bigDayEntry = Array.from(byDay.entries()).sort((a, b) => b[1].total - a[1].total)[0];
-  const bigDate = bigDayEntry ? new Date(bigDayEntry[0] + 'T12:00:00') : new Date(year, 0, 1);
+  const bigDate = bigDayEntry ? new Date(bigDayEntry[0] + 'T12:00:00') : null;
   const biggestDay = {
-    date: bigDayEntry?.[0] ?? `${year}-01-01`,
-    label: `${MONTHS_LONG[bigDate.getMonth()]} ${bigDate.getDate()}`,
-    total: Math.round(bigDayEntry?.[1].total ?? 0),
+    date: bigDayEntry?.[0] ?? '',
+    label: bigDate ? `${MONTHS_LONG[bigDate.getMonth()]} ${bigDate.getDate()}` : '—',
+    total: safeRound(bigDayEntry?.[1].total ?? 0),
     highlights: Array.from(new Set(bigDayEntry?.[1].items ?? [])).slice(0, 3),
   };
 
   const hours = Array(24).fill(0);
-  for (const t of expenses) hours[new Date(t.date).getHours()]++;
-  let peakH = 12;
-  for (let h = 0; h < 24; h++) if (hours[h] > hours[peakH]) peakH = h;
-  const quip =
-    peakH >= 22 || peakH <= 3
+  for (const t of expenses) {
+    const d = new Date(t.date);
+    if (!Number.isNaN(d.getTime())) hours[d.getHours()]++;
+  }
+  let peakH = 0;
+  for (let h = 1; h < 24; h++) if (hours[h] > hours[peakH]) peakH = h;
+  const hasExp = expenses.length > 0;
+  const quip = !hasExp
+    ? 'Log expenses through the year to unlock your time-of-day pattern.'
+    : peakH >= 22 || peakH <= 3
       ? 'Most impulse orders happen late at night.'
       : peakH >= 11 && peakH <= 14
         ? 'Midday meals drive the bulk of your daily volume.'
@@ -550,35 +614,48 @@ export function computeWrapped(
           : 'Morning routines lead your daily spending.';
 
   const activeSubs = s.subscriptions.filter((x) => x.active);
-  const subsYearly = Math.round(
-    activeSubs.reduce((a, x) => a + (x.cycle === 'yearly' ? x.amount : x.cycle === 'weekly' ? x.amount * 52 : x.amount * 12), 0),
+  const subsYearly = safeRound(
+    activeSubs.reduce(
+      (a, x) => a + (x.cycle === 'yearly' ? x.amount : x.cycle === 'weekly' ? x.amount * 52 : x.amount * 12),
+      0,
+    ),
   );
   const now = new Date();
   const unusedSubs = activeSubs
     .filter((x) => x.lastUsed && (now.getTime() - new Date(x.lastUsed).getTime()) / DAY >= 45)
     .map((x) => x.name);
 
-  const utangLent = Math.round(s.loans.filter((l) => l.direction === 'owed').reduce((a, l) => a + l.principal, 0));
-  const utangBorrowed = Math.round(s.loans.filter((l) => l.direction === 'owe').reduce((a, l) => a + l.principal, 0));
+  const utangLent = safeRound(s.loans.filter((l) => l.direction === 'owed').reduce((a, l) => a + l.principal, 0));
+  const utangBorrowed = safeRound(s.loans.filter((l) => l.direction === 'owe').reduce((a, l) => a + l.principal, 0));
 
   const mTotals = Array(12).fill(0);
-  for (const t of expenses) mTotals[new Date(t.date).getMonth()] += t.amount;
-  const monthlyTotals = mTotals.map((total, i) => ({ month: MONTHS_LONG[i].slice(0, 3), total: Math.round(total) }));
+  for (const t of expenses) {
+    const d = new Date(t.date);
+    if (!Number.isNaN(d.getTime())) mTotals[d.getMonth()] += t.amount;
+  }
+  const monthlyTotals = mTotals.map((total, i) => ({ month: MONTHS_LONG[i].slice(0, 3), total: safeRound(total) }));
   const nonZeroMonths = monthlyTotals.filter((m) => m.total > 0);
-  const bestMonth = nonZeroMonths.length ? nonZeroMonths.reduce((a, b) => (b.total < a.total ? b : a)) : { month: 'Jan', total: 0 };
-  const worstMonth = nonZeroMonths.length ? nonZeroMonths.reduce((a, b) => (b.total > a.total ? b : a)) : { month: 'Dec', total: 0 };
+  const bestMonth = nonZeroMonths.length ? nonZeroMonths.reduce((a, b) => (b.total < a.total ? b : a)) : { month: '—', total: 0 };
+  const worstMonth = nonZeroMonths.length ? nonZeroMonths.reduce((a, b) => (b.total > a.total ? b : a)) : { month: '—', total: 0 };
 
   const lateNightCount = expenses.filter((t) => {
     const h = new Date(t.date).getHours();
     return h >= 22 || h <= 3;
   }).length;
   const savingsRate = totalIncome > 0 ? (totalIncome - totalSpent) / totalIncome : 0;
-  let personality = {
-    title: 'The Steady Planner',
-    tag: 'BALANCED',
-    tagline: 'Consistent habits without losing sight of your limits.',
-  };
-  if (savingsRate >= 0.3) {
+  let personality = !hasExp
+    ? {
+        title: 'Fresh Slate',
+        tag: 'NEW START',
+        tagline: 'Your year in review builds automatically as you log.',
+      }
+    : {
+        title: 'The Steady Planner',
+        tag: 'BALANCED',
+        tagline: 'Consistent habits without losing sight of your limits.',
+      };
+
+  if (hasExp && savingsRate >= 0.3) {
     personality = {
       title: 'The Quiet Saver',
       tag: 'HIGH SAVINGS',
@@ -613,7 +690,7 @@ export function computeWrapped(
     topMerchants,
     topCategory,
     biggestDay,
-    peakHour: { hour: peakH, label: formatHour(peakH), count: hours[peakH], quip },
+    peakHour: { hour: peakH, label: hasExp ? formatHour(peakH) : '—', count: hours[peakH], quip },
     subsYearly,
     subsCount: activeSubs.length,
     unusedSubs,
@@ -634,17 +711,37 @@ export interface SmartObservation {
 }
 
 /**
- * Generates crisp, plain-English observations that show Arep genuinely understands
- * the user's spending habits, timing, anomalies, and unused subscriptions.
+ * Generates crisp, plain-English observations that reflect real logged data.
+ * Returns an empty array when no transactions or subscriptions exist yet.
  */
 export function getSmartObservations(
-  s: { transactions: Transaction[]; subscriptions: Subscription[]; budgets: Budget[]; goals: Goal[] },
+  s: {
+    transactions: Transaction[];
+    subscriptions: Subscription[];
+    budgets: Budget[];
+    goals: Goal[];
+    monthlyBudget?: number;
+  },
   now = new Date(),
 ): SmartObservation[] {
-  const habits = computeHabits(s.transactions, s.subscriptions, s.goals, now);
+  const expenses = s.transactions.filter((t) => t.kind === 'expense');
   const out: SmartObservation[] = [];
 
-  if (habits.topWeekday.ratio >= 1.2) {
+  if (s.transactions.length === 0 && s.subscriptions.length === 0) {
+    return out;
+  }
+
+  const habits = computeHabits(s.transactions, s.subscriptions, s.goals, now);
+
+  // Distinct spending days required before claiming a weekday pattern
+  const distinctExpDays = new Set(
+    expenses.map((t) => {
+      const d = new Date(t.date);
+      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    }),
+  ).size;
+
+  if (distinctExpDays >= 2 && habits.topWeekday.avg > 0 && habits.topWeekday.ratio >= 1.2) {
     out.push({
       id: 'obs_day',
       tag: 'HABIT',
@@ -653,7 +750,8 @@ export function getSmartObservations(
     });
   }
 
-  const totalBudget = s.budgets.reduce((a, b) => a + b.limit, 0);
+  const catBudgetSum = s.budgets.reduce((a, b) => a + b.limit, 0);
+  const totalBudget = catBudgetSum > 0 ? catBudgetSum : Math.max(0, s.monthlyBudget ?? 0);
   if (totalBudget > 0 && habits.monthForecast > 0) {
     const diff = totalBudget - habits.monthForecast;
     out.push({
@@ -690,8 +788,7 @@ export function getSmartObservations(
     });
   }
 
-  const lateCount = s.transactions.filter((t) => {
-    if (t.kind !== 'expense') return false;
+  const lateCount = expenses.filter((t) => {
     const h = new Date(t.date).getHours();
     return h >= 22 || h <= 3;
   }).length;
@@ -700,8 +797,30 @@ export function getSmartObservations(
       id: 'obs_late',
       tag: 'PATTERN',
       title: `${lateCount} late-night orders after 10 PM`,
-      detail: `Most impulse spending happens late — try a 10 PM pause.`,
+      detail: 'Most impulse spending happens late — try a 10 PM pause.',
     });
+  }
+
+  // Early-stage honest observation as soon as the user logs their first real expenses
+  if (out.length === 0 && expenses.length > 0) {
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const monthExp = expenses.filter((t) => new Date(t.date).getTime() >= monthStart);
+    const sample = monthExp.length > 0 ? monthExp : expenses;
+    const byCat = new Map<string, { total: number; count: number }>();
+    for (const tx of sample) {
+      const prev = byCat.get(tx.category) ?? { total: 0, count: 0 };
+      byCat.set(tx.category, { total: prev.total + tx.amount, count: prev.count + 1 });
+    }
+    const top = Array.from(byCat.entries()).sort((a, b) => b[1].total - a[1].total)[0];
+    if (top) {
+      const [cat, info] = top;
+      out.push({
+        id: 'obs_top_cat',
+        tag: 'FOCUS',
+        title: `${cat} leads your spending at ${peso(info.total)}`,
+        detail: `${info.count} ${info.count === 1 ? 'entry' : 'entries'} logged${monthExp.length > 0 ? ' this month' : ''} · keep logging to spot weekly habits.`,
+      });
+    }
   }
 
   return out.slice(0, 4);
@@ -711,4 +830,132 @@ function formatHour(h: number): string {
   const ap = h >= 12 ? 'PM' : 'AM';
   const hr = h % 12 || 12;
   return `${hr}:00 ${ap}`;
+}
+
+/**
+ * Generates fresh, friendly conversational speech bubble lines for Eggy
+ * based on the user's real wallets, spending, goals, bills, and loans.
+ */
+export function getEggySpeechLines(
+  state: {
+    wallets: Wallet[];
+    transactions: Transaction[];
+    loans: Loan[];
+    subscriptions: Subscription[];
+    bills: Bill[];
+    goals: Goal[];
+    profile: UserProfile;
+  },
+  now = new Date(),
+): string[] {
+  const lines: string[] = [];
+  const { wallets, transactions, loans, subscriptions, bills, goals, profile } = state;
+
+  const expenses = transactions.filter((t) => t.kind === 'expense');
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const todayStart = startOfDay(now).getTime();
+  const monthExpenses = expenses.filter((t) => new Date(t.date).getTime() >= monthStart);
+  const monthSpent = monthExpenses.reduce((a, t) => a + t.amount, 0);
+  const todaySpent = expenses
+    .filter((t) => new Date(t.date).getTime() >= todayStart)
+    .reduce((a, t) => a + t.amount, 0);
+
+  // 1. Top spending category
+  const sampleExp = monthExpenses.length > 0 ? monthExpenses : expenses;
+  if (sampleExp.length > 0) {
+    const byCat = new Map<string, number>();
+    for (const tx of sampleExp) {
+      byCat.set(tx.category, (byCat.get(tx.category) ?? 0) + tx.amount);
+    }
+    const top = Array.from(byCat.entries()).sort((a, b) => b[1] - a[1])[0];
+    if (top) {
+      lines.push(`${top[0]} is your top spend at ${peso(top[1])} so far.`);
+    }
+  }
+
+  // 2. Monthly budget pace
+  if (profile.monthlyBudget > 0) {
+    const pct = Math.round((monthSpent / profile.monthlyBudget) * 100);
+    const left = profile.monthlyBudget - monthSpent;
+    if (left < 0) {
+      lines.push(`Heads up — you're ${peso(Math.abs(left))} over this month's budget.`);
+    } else if (pct >= 80) {
+      lines.push(`Heads up — you're past ${pct}% of this month's budget.`);
+    } else {
+      lines.push(`${peso(left)} left in this month's budget — cruising nicely!`);
+    }
+  }
+
+  // 3. Savings goal progress
+  if (goals.length > 0) {
+    const g = goals[0];
+    const pct = g.target > 0 ? Math.min(100, Math.round((g.saved / g.target) * 100)) : 0;
+    if (pct >= 100) {
+      lines.push(`${g.name} hit 100% — amazing work!`);
+    } else {
+      lines.push(`${g.name} is ${pct}% there — keep going!`);
+    }
+  }
+
+  // 4. Upcoming subscription or bill
+  const upcomingSub = subscriptions
+    .filter((s) => s.active)
+    .find((s) => {
+      const diff = Math.round((startOfDay(new Date(s.nextDue)).getTime() - todayStart) / DAY);
+      return diff >= 0 && diff <= 10;
+    });
+  if (upcomingSub) {
+    lines.push(`Quick reminder: ${upcomingSub.name} (${peso(upcomingSub.amount)}) is coming up.`);
+  } else {
+    const upcomingBill = bills.find((b) => {
+      const due = nextBillDue(b, now);
+      const diff = Math.round((startOfDay(due).getTime() - todayStart) / DAY);
+      return diff >= 0 && diff <= 10;
+    });
+    if (upcomingBill) {
+      lines.push(`Quick reminder: ${upcomingBill.name} (${peso(upcomingBill.amount)}) is due soon.`);
+    }
+  }
+
+  // 5. Open loan / IOU
+  const openLoan = loans.find((l) => !l.settled && l.principal - l.paid > 0);
+  if (openLoan) {
+    const rem = Math.max(0, openLoan.principal - openLoan.paid);
+    if (openLoan.direction === 'owed') {
+      lines.push(`${openLoan.person} still owes you ${peso(rem)}.`);
+    } else {
+      lines.push(`Heads up: ${peso(rem)} left to pay ${openLoan.person}.`);
+    }
+  }
+
+  // 6. Multi-wallet tip
+  const liquidWallets = wallets.filter((w) => w.type !== 'credit' && w.balance > 0);
+  if (liquidWallets.length >= 2) {
+    const topWallet = [...liquidWallets].sort((a, b) => b.balance - a.balance)[0];
+    if (topWallet) {
+      lines.push(`${topWallet.name} holds most of your balance right now.`);
+    }
+  }
+
+  // 7. Today's spend check & friendly companion nudges
+  if (transactions.length === 0) {
+    lines.unshift(
+      'Tap me! Or hit Log to add your first coffee.',
+      'Tell me what you spent in plain Taglish anytime.',
+      'You can edit my face anytime — tap Customize!',
+    );
+    lines.push('Zero entries today — staying disciplined!');
+  } else {
+    if (todaySpent === 0) {
+      lines.push('Zero entries today — staying disciplined!');
+    } else {
+      lines.push(`${peso(todaySpent)} logged today — keeping things tidy!`);
+    }
+    lines.push(
+      'You can edit my face anytime — tap Customize!',
+      'Tell me what you spent in plain Taglish anytime.',
+    );
+  }
+
+  return Array.from(new Set(lines));
 }
