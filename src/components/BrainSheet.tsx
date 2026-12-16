@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
@@ -9,6 +8,7 @@ import { usePipStore } from '../store/usePipStore';
 import { C, F, TABULAR } from '../theme';
 import type { Personality } from '../types';
 import { addCycle, peso } from '../utils/format';
+import { ArepIcon } from './ArepIcons';
 import { Sheet } from './Sheet';
 
 interface Props {
@@ -180,8 +180,8 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
         )}
 
         <Text style={[styles.kicker, { marginTop: 18 }]}>COMPANION TONE</Text>
-        <View style={styles.toneStrip}>
-          {TONES.map((t, i) => {
+        <View style={styles.toneTabs}>
+          {TONES.map((t) => {
             const on = personality === t.id;
             return (
               <Pressable
@@ -190,10 +190,10 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
                   setPersonality(t.id);
                   onToast(`Tone set to ${t.label}`);
                 }}
-                style={[styles.toneSeg, i > 0 && styles.toneDiv, on && styles.toneOn]}
+                style={[styles.toneTab, on && styles.toneTabOn]}
               >
-                <Text style={[styles.toneLbl, on && { color: '#FAFAF8' }]}>{t.label}</Text>
-                <Text style={[styles.toneDesc, on && { color: '#C9C9C2' }]}>{t.desc}</Text>
+                <Text style={[styles.toneLbl, on && styles.toneLblOn]}>{t.label}</Text>
+                <Text style={[styles.toneDesc, on && styles.toneDescOn]}>{t.desc}</Text>
               </Pressable>
             );
           })}
@@ -213,19 +213,19 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
                 Preview {year} Year in Review{' '}
                 <Text style={styles.settingMuted}>(normally Dec 31 – Jan 1)</Text>
               </Text>
-              <Feather name="chevron-right" size={15} color={C.ink3} />
+              <ArepIcon name="chevronRight" size={16} color={C.ink3} />
             </Pressable>
           )}
 
-          <View style={[styles.demoRow, styles.hairlineTop]}>
+          <View style={[styles.actionRow, styles.hairlineTop]}>
             <Pressable
               onPress={() => {
                 resetDemo();
                 onToast('Loaded sample history');
               }}
-              style={styles.demoHalf}
+              style={styles.actionHalf}
             >
-              <Text style={styles.demoTxt}>Load sample history</Text>
+              <Text style={styles.actionTxt}>Load sample history</Text>
             </Pressable>
             <View style={styles.vDivider} />
             <Pressable
@@ -233,9 +233,9 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
                 startFresh();
                 onToast('Reset to empty accounts');
               }}
-              style={styles.demoHalf}
+              style={styles.actionHalf}
             >
-              <Text style={[styles.demoTxt, { color: C.danger }]}>Start fresh</Text>
+              <Text style={[styles.actionTxt, { color: C.danger }]}>Start fresh</Text>
             </Pressable>
           </View>
         </View>
@@ -245,12 +245,12 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
       <View style={styles.section}>
         <Pressable onPress={() => setShowTech((v) => !v)} style={styles.techHeader}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Feather name="cpu" size={14} color={C.ink2} />
+            <ArepIcon name="cpu" size={15} color={C.ink2} />
             <Text style={styles.techHeaderTxt}>
               {showTech ? 'Hide technical AI details' : 'Show technical AI details'}
             </Text>
           </View>
-          <Feather name={showTech ? 'chevron-up' : 'chevron-down'} size={15} color={C.ink2} />
+          <ArepIcon name={showTech ? 'chevronUp' : 'chevronDown'} size={15} color={C.ink2} />
         </Pressable>
 
         {showTech && (
@@ -378,26 +378,32 @@ const styles = StyleSheet.create({
   subBlock: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.border },
   recRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
   outlineBtn: {
-    paddingHorizontal: 11,
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 6,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: C.ink,
   },
   outlineBtnTxt: { fontFamily: F.semi, fontSize: 12, color: C.ink },
-  toneStrip: {
+  toneTabs: {
     flexDirection: 'row',
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: C.border,
-    borderRadius: 6,
-    overflow: 'hidden',
+    marginTop: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
   },
-  toneSeg: { flex: 1, paddingVertical: 10, paddingHorizontal: 10 },
-  toneDiv: { borderLeftWidth: 1, borderLeftColor: C.border },
-  toneOn: { backgroundColor: C.ink },
-  toneLbl: { fontFamily: F.semi, fontSize: 13, color: C.ink },
+  toneTab: {
+    flex: 1,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+    marginBottom: -1,
+  },
+  toneTabOn: { borderBottomColor: C.accent },
+  toneLbl: { fontFamily: F.semi, fontSize: 13.5, color: C.ink2 },
+  toneLblOn: { color: C.ink },
   toneDesc: { fontFamily: F.regular, fontSize: 11, color: C.ink3, marginTop: 1 },
+  toneDescOn: { color: C.accentDeep, fontFamily: F.medium },
   settingsList: { marginTop: 16 },
   settingRow: {
     flexDirection: 'row',
@@ -408,9 +414,9 @@ const styles = StyleSheet.create({
   },
   settingTxt: { flex: 1, fontFamily: F.medium, fontSize: 13.5, color: C.ink, lineHeight: 19 },
   settingMuted: { fontFamily: F.regular, fontSize: 12.5, color: C.ink3 },
-  demoRow: { flexDirection: 'row', alignItems: 'center' },
-  demoHalf: { flex: 1, paddingVertical: 13, alignItems: 'center' },
-  demoTxt: { fontFamily: F.semi, fontSize: 13, color: C.ink },
+  actionRow: { flexDirection: 'row', alignItems: 'center' },
+  actionHalf: { flex: 1, paddingVertical: 13, alignItems: 'center' },
+  actionTxt: { fontFamily: F.semi, fontSize: 13, color: C.ink },
   vDivider: { width: 1, alignSelf: 'stretch', backgroundColor: C.border },
   techHeader: {
     flexDirection: 'row',

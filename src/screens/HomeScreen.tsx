@@ -1,13 +1,13 @@
-import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { MoneyHealth } from '../ai/fuzzy/moneyHealth';
 import { isWrappedSeason, type Reminder, type SmartObservation } from '../analytics/insights';
+import { ArepIcon } from '../components/ArepIcons';
 import { ArepMascot, type ArepPose } from '../components/ArepMascot';
 import { ArepLogo } from '../components/BrandMark';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR, softShadow } from '../theme';
+import { C, F, TABULAR } from '../theme';
 import { peso } from '../utils/format';
 
 interface Props {
@@ -32,8 +32,8 @@ interface Props {
 }
 
 function walletCardTheme(key: string, idx: number): { bg: string; fg: string; sub: string; border?: string } {
-  if (idx === 0 || key === 'gcash') return { bg: C.obsidian, fg: '#FFFFFF', sub: '#94A3B8' };
-  if (idx === 1 || key === 'maya' || key === 'bpi') return { bg: C.accent, fg: '#FFFFFF', sub: '#DBEAFE' };
+  if (idx === 0 || key === 'gcash') return { bg: C.obsidian, fg: '#FFFFFF', sub: '#9BA5A0' };
+  if (idx === 1 || key === 'maya' || key === 'bpi') return { bg: C.accent, fg: '#FFFFFF', sub: '#D1FAE5' };
   return { bg: C.mist, fg: C.ink, sub: C.ink2, border: C.border };
 }
 
@@ -69,8 +69,8 @@ export const HomeScreen: React.FC<Props> = ({
     .map((w) => w[0].toUpperCase())
     .join('');
 
-  // Crisp one-line intelligent companion bubble right under the 3D dog
-  const pillText = companionNote
+  // Crisp one-line intelligent companion cue directly beneath the 3D dog
+  const cueText = companionNote
     ? companionNote
     : topRem
       ? topRem.title
@@ -80,7 +80,7 @@ export const HomeScreen: React.FC<Props> = ({
           ? `${goals[0].name} · Save ₱100`
           : 'All bills covered today';
 
-  const pillActionLabel = companionNote
+  const cueActionLabel = companionNote
     ? null
     : topRem?.kind === 'sub' || topRem?.kind === 'bill'
       ? 'Pay'
@@ -92,7 +92,7 @@ export const HomeScreen: React.FC<Props> = ({
             ? 'Save'
             : null;
 
-  const handlePillPress = () => {
+  const handleCuePress = () => {
     if (companionNote) return onActionAsk();
     if (topRem) return onCompanionAction();
     if (topObs) return onOpenInsights();
@@ -101,12 +101,12 @@ export const HomeScreen: React.FC<Props> = ({
 
   return (
     <View style={styles.root}>
-      {/* Clean Minimal Top Bar with Duolingo-style Close-up Dog Mark + arep. Wordlogo */}
+      {/* Wordmark-ONLY Top Bar */}
       <View style={styles.topBar}>
-        <ArepLogo size={25} />
+        <ArepLogo size={26} showMark={false} />
         <View style={styles.topRight}>
           <Pressable onPress={onOpenReminders} style={styles.bellBtn} hitSlop={8}>
-            <Feather name="bell" size={20} color={C.ink} />
+            <ArepIcon name="bell" size={21} color={C.ink} />
             {reminders.length > 0 && <View style={styles.bellDot} />}
           </Pressable>
           <Pressable onPress={onOpenProfile} style={[styles.avatarCircle, { backgroundColor: profile.avatarColor }]}>
@@ -115,14 +115,14 @@ export const HomeScreen: React.FC<Props> = ({
         </View>
       </View>
 
-      {/* Main Centered Visual Hero — Bigger Interactive 3D Dog (NO green status pill!) */}
+      {/* Main Centered Hero — Clean Balance + Interactive 3D Dog + Airy Inline Action Strip */}
       <View style={styles.hero}>
         <Text style={styles.balLabel}>Total Balance</Text>
         <Text style={[styles.balValue, TABULAR]} numberOfLines={1} adjustsFontSizeToFit>
           {peso(totalLiquid)}
         </Text>
 
-        {/* Bigger 3D Dog front-and-center with continuous idle + touch bounce */}
+        {/* Bigger 3D Dog front-and-center on soft mint pedestal */}
         <View style={styles.stageWrap}>
           <View style={styles.pedestal} />
           <ArepMascot
@@ -137,22 +137,22 @@ export const HomeScreen: React.FC<Props> = ({
           />
         </View>
 
-        {/* Optically Aligned Actionable Companion Pill */}
-        <Pressable onPress={handlePillPress} style={[styles.speechPill, softShadow]}>
-          <View style={styles.speechLeft}>
-            <Feather
-              name={topRem ? 'clock' : 'zap'}
-              size={14}
+        {/* Minimal, Airy Inline Action Strip (ZERO bulky pill/shadow) */}
+        <Pressable onPress={handleCuePress} style={styles.cueStrip} hitSlop={6}>
+          <View style={styles.cueLeft}>
+            <ArepIcon
+              name={topRem ? 'clock' : 'spark'}
+              size={15}
               color={topRem ? C.warn : C.accent}
             />
-            <Text style={styles.speechTxt} numberOfLines={1}>
-              {pillText}
+            <Text style={styles.cueTxt} numberOfLines={1}>
+              {cueText}
             </Text>
           </View>
-          {pillActionLabel && (
-            <View style={styles.speechRight}>
-              <View style={styles.speechSep} />
-              <Text style={styles.speechAction}>{pillActionLabel}</Text>
+          {cueActionLabel && (
+            <View style={styles.cueRight}>
+              <View style={styles.cueSep} />
+              <Text style={styles.cueAction}>{cueActionLabel}</Text>
             </View>
           )}
         </Pressable>
@@ -161,29 +161,29 @@ export const HomeScreen: React.FC<Props> = ({
       {/* 4 Clean Circular Quick Actions */}
       <View style={styles.quickRow}>
         <Pressable onPress={onActionAdd} style={styles.quickItem}>
-          <View style={[styles.quickCircle, { backgroundColor: C.accent }]}>
-            <Feather name="plus" size={22} color="#FFFFFF" />
+          <View style={[styles.quickCircle, { backgroundColor: C.obsidian }]}>
+            <ArepIcon name="plus" size={22} color="#FFFFFF" />
           </View>
           <Text style={styles.quickLbl}>Add</Text>
         </Pressable>
 
         <Pressable onPress={onActionMove} style={styles.quickItem}>
           <View style={styles.quickCircle}>
-            <Feather name="repeat" size={20} color={C.ink} />
+            <ArepIcon name="transfer" size={20} color={C.ink} />
           </View>
           <Text style={styles.quickLbl}>Move</Text>
         </Pressable>
 
         <Pressable onPress={onActionSms} style={styles.quickItem}>
           <View style={styles.quickCircle}>
-            <Feather name="message-square" size={20} color={C.ink} />
+            <ArepIcon name="sms" size={20} color={C.ink} />
           </View>
           <Text style={styles.quickLbl}>SMS</Text>
         </Pressable>
 
         <Pressable onPress={onActionAsk} style={styles.quickItem}>
           <View style={styles.quickCircle}>
-            <Feather name="message-circle" size={20} color={C.ink} />
+            <ArepIcon name="ask" size={20} color={C.ink} />
           </View>
           <Text style={styles.quickLbl}>Ask</Text>
         </Pressable>
@@ -193,7 +193,7 @@ export const HomeScreen: React.FC<Props> = ({
       {showWrapped && (
         <Pressable onPress={onOpenWrapped} style={styles.wrappedStrip}>
           <Text style={styles.wrappedTxt}>{new Date().getFullYear()} Year in Review is ready</Text>
-          <Feather name="arrow-right" size={16} color="#FFFFFF" />
+          <ArepIcon name="forward" size={16} color="#FFFFFF" />
         </Pressable>
       )}
 
@@ -216,9 +216,9 @@ export const HomeScreen: React.FC<Props> = ({
                   <Text style={[styles.walletName, { color: theme.fg }]} numberOfLines={1}>
                     {w.name}
                   </Text>
-                  <Feather
-                    name={w.type === 'bank' ? 'briefcase' : w.type === 'cash' ? 'dollar-sign' : 'smartphone'}
-                    size={15}
+                  <ArepIcon
+                    name={w.type === 'bank' ? 'bank' : w.type === 'cash' ? 'cash' : 'phone'}
+                    size={16}
                     color={theme.sub}
                   />
                 </View>
@@ -235,7 +235,7 @@ export const HomeScreen: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg, paddingBottom: 92, justifyContent: 'space-between' },
+  root: { flex: 1, backgroundColor: C.bg, paddingBottom: 88, justifyContent: 'space-between' },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -262,7 +262,7 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', paddingHorizontal: 22 },
   balLabel: { fontFamily: F.medium, fontSize: 13.5, lineHeight: 18, color: C.ink2 },
   balValue: { fontFamily: F.bold, fontSize: 40, lineHeight: 46, color: C.ink, letterSpacing: -1.2, marginTop: 2 },
-  stageWrap: { alignItems: 'center', justifyContent: 'center', marginTop: 6, height: 194 },
+  stageWrap: { alignItems: 'center', justifyContent: 'center', marginTop: 4, height: 194 },
   pedestal: {
     position: 'absolute',
     bottom: 8,
@@ -271,25 +271,24 @@ const styles = StyleSheet.create({
     borderRadius: 79,
     backgroundColor: C.accentTint,
   },
-  speechPill: {
+  cueStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 15,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
     borderColor: C.border,
-    marginTop: 4,
+    marginTop: 6,
     maxWidth: '94%',
     gap: 10,
   },
-  speechLeft: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
-  speechTxt: { fontFamily: F.medium, fontSize: 13.5, lineHeight: 18, color: C.ink, flexShrink: 1 },
-  speechRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  speechSep: { width: 1, height: 14, backgroundColor: C.border },
-  speechAction: { fontFamily: F.bold, fontSize: 13.5, lineHeight: 18, color: C.accent },
+  cueLeft: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1 },
+  cueTxt: { fontFamily: F.medium, fontSize: 13.5, lineHeight: 18, color: C.ink, flexShrink: 1 },
+  cueRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cueSep: { width: 1, height: 14, backgroundColor: C.border },
+  cueAction: { fontFamily: F.bold, fontSize: 13.5, lineHeight: 18, color: C.accent },
   quickRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

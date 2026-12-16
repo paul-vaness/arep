@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -8,6 +7,7 @@ import { usePipStore } from '../store/usePipStore';
 import { C, F, TABULAR, catIcon } from '../theme';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, type Category } from '../types';
 import { addCycle, peso } from '../utils/format';
+import { ArepIcon } from './ArepIcons';
 import { Sheet } from './Sheet';
 
 export type SlashTarget = 'home' | 'wallets' | 'activity' | 'profile' | 'wrapped';
@@ -269,26 +269,30 @@ export const TellPipSheet: React.FC<Props> = ({
           autoFocus
         />
         <View style={styles.toolRow}>
-          <Pressable onPress={handlePaste} style={styles.toolPill}>
-            <Feather name="clipboard" size={13} color={C.ink} />
-            <Text style={styles.toolTxt}>Paste SMS</Text>
+          <Pressable onPress={handlePaste} style={styles.toolLink} hitSlop={6}>
+            <ArepIcon name="doc" size={14} color={C.accentDeep} />
+            <Text style={[styles.toolTxt, { color: C.accentDeep }]}>Paste SMS</Text>
           </Pressable>
-          <Pressable onPress={handleSampleSms} style={styles.toolPill}>
-            <Feather name="message-square" size={13} color={C.ink} />
+          <Text style={styles.toolDot}>·</Text>
+          <Pressable onPress={handleSampleSms} style={styles.toolLink} hitSlop={6}>
+            <ArepIcon name="sms" size={14} color={C.ink2} />
             <Text style={styles.toolTxt}>Sample SMS</Text>
           </Pressable>
           {text.length > 0 && (
-            <Pressable onPress={() => setText('')} style={styles.toolPill}>
-              <Feather name="x" size={13} color={C.ink2} />
-              <Text style={styles.toolTxt}>Clear</Text>
-            </Pressable>
+            <>
+              <Text style={styles.toolDot}>·</Text>
+              <Pressable onPress={() => setText('')} style={styles.toolLink} hitSlop={6}>
+                <ArepIcon name="close" size={13} color={C.ink3} />
+                <Text style={[styles.toolTxt, { color: C.ink3 }]}>Clear</Text>
+              </Pressable>
+            </>
           )}
         </View>
       </View>
 
       {!trimmed && (
-        <View style={{ marginTop: 16 }}>
-          <Text style={styles.kicker}>Try saying</Text>
+        <View style={styles.examplesWrap}>
+          <Text style={styles.kicker}>TRY SAYING</Text>
           <View style={styles.chipWrap}>
             {EXAMPLES.map((ex) => (
               <Pressable key={ex} onPress={() => setText(ex)} style={styles.exChip}>
@@ -300,29 +304,27 @@ export const TellPipSheet: React.FC<Props> = ({
       )}
 
       {understanding && (
-        <View style={styles.resultBox}>
+        <View style={styles.resultSection}>
           <View style={styles.rowBetween}>
-            <View style={styles.typePill}>
-              <Text style={styles.typePillTxt}>
-                {understanding.source === 'sms'
-                  ? `${understanding.sms?.provider} SMS`
-                  : INTENT_LABELS[understanding.intent.label] ?? understanding.intent.label}
-              </Text>
-            </View>
+            <Text style={styles.intentKicker}>
+              {understanding.source === 'sms'
+                ? `${understanding.sms?.provider} SMS`
+                : INTENT_LABELS[understanding.intent.label] ?? understanding.intent.label}
+            </Text>
             {inspectMode && (
-              <Pressable onPress={() => setShowTech((v) => !v)}>
-                <Text style={styles.demoLink}>{showTech ? 'Hide reasoning' : 'How Arep guessed'}</Text>
+              <Pressable onPress={() => setShowTech((v) => !v)} hitSlop={6}>
+                <Text style={styles.inspectLink}>{showTech ? 'Hide reasoning' : 'How Arep guessed'}</Text>
               </Pressable>
             )}
           </View>
 
           {qaResult ? (
-            <View style={{ marginTop: 12 }}>
+            <View style={{ marginTop: 10 }}>
               <Text style={styles.qaAns}>{qaResult.answer}</Text>
               {qaResult.breakdown && qaResult.breakdown.length > 0 && (
-                <View style={{ marginTop: 12, gap: 6 }}>
-                  {qaResult.breakdown.map((b) => (
-                    <View key={b.label} style={styles.rowBetween}>
+                <View style={styles.qaList}>
+                  {qaResult.breakdown.map((b, idx) => (
+                    <View key={b.label} style={[styles.qaRow, idx > 0 && styles.hairlineTop]}>
                       <Text style={styles.qaLbl}>{b.label}</Text>
                       <Text style={[styles.qaVal, TABULAR]}>{peso(b.value)}</Text>
                     </View>
@@ -335,10 +337,10 @@ export const TellPipSheet: React.FC<Props> = ({
               Type an amount and item like "150 jollibee gcash" or ask "how much on food this month?".
             </Text>
           ) : (
-            <View style={{ marginTop: 14, gap: 14 }}>
-              <View style={styles.rowBetween}>
+            <View style={{ marginTop: 12, gap: 16 }}>
+              <View style={styles.summaryRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.kicker}>Item</Text>
+                  <Text style={styles.kicker}>ITEM</Text>
                   <Text style={styles.bigName}>
                     {understanding.entities.person &&
                     ['lend', 'borrow', 'repay_debt', 'collect_debt'].includes(understanding.intent.label)
@@ -347,7 +349,7 @@ export const TellPipSheet: React.FC<Props> = ({
                   </Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.kicker}>Amount</Text>
+                  <Text style={styles.kicker}>AMOUNT</Text>
                   <Text style={[styles.bigAmt, TABULAR, { color: understanding.intent.label === 'income' ? C.accent : C.ink }]}>
                     {understanding.entities.amount ? peso(understanding.entities.amount) : '—'}
                   </Text>
@@ -355,13 +357,13 @@ export const TellPipSheet: React.FC<Props> = ({
               </View>
 
               <View>
-                <Text style={styles.kicker}>{understanding.intent.label === 'transfer' ? 'From' : 'Wallet'}</Text>
+                <Text style={styles.kicker}>{understanding.intent.label === 'transfer' ? 'FROM' : 'WALLET'}</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
                   {wallets.map((w) => {
                     const on = w.id === selectedWalletId;
                     return (
                       <Pressable key={w.id} onPress={() => setSelectedWalletId(w.id)} style={[styles.selChip, on && styles.selChipOn]}>
-                        <Text style={[styles.selTxt, on && { color: '#FFF' }]}>{w.name}</Text>
+                        <Text style={[styles.selTxt, on && styles.selTxtOn]}>{w.name}</Text>
                       </Pressable>
                     );
                   })}
@@ -370,7 +372,7 @@ export const TellPipSheet: React.FC<Props> = ({
 
               {understanding.intent.label === 'transfer' && (
                 <View>
-                  <Text style={styles.kicker}>To</Text>
+                  <Text style={styles.kicker}>TO</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
                     {wallets
                       .filter((w) => w.id !== selectedWalletId)
@@ -378,7 +380,7 @@ export const TellPipSheet: React.FC<Props> = ({
                         const on = w.id === selectedToWalletId;
                         return (
                           <Pressable key={w.id} onPress={() => setSelectedToWalletId(w.id)} style={[styles.selChip, on && styles.selChipOn]}>
-                            <Text style={[styles.selTxt, on && { color: '#FFF' }]}>{w.name}</Text>
+                            <Text style={[styles.selTxt, on && styles.selTxtOn]}>{w.name}</Text>
                           </Pressable>
                         );
                       })}
@@ -388,15 +390,15 @@ export const TellPipSheet: React.FC<Props> = ({
 
               {(understanding.intent.label === 'expense' || understanding.intent.label === 'income') && (
                 <View>
-                  <Text style={styles.kicker}>Category</Text>
+                  <Text style={styles.kicker}>CATEGORY</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
                     {catOptions.map((cat) => {
                       const on = cat === selectedCategory;
                       const ci = catIcon(cat);
                       return (
                         <Pressable key={cat} onPress={() => setSelectedCategory(cat)} style={[styles.selChip, on && styles.selChipOn]}>
-                          <Feather name={ci.icon} size={13} color={on ? '#FFF' : C.ink2} />
-                          <Text style={[styles.selTxt, on && { color: '#FFF' }]}>{cat}</Text>
+                          <ArepIcon name={ci.icon} size={14} color={on ? '#FFFFFF' : C.ink2} active={on} />
+                          <Text style={[styles.selTxt, on && styles.selTxtOn]}>{cat}</Text>
                         </Pressable>
                       );
                     })}
@@ -439,37 +441,96 @@ export const TellPipSheet: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
-  inputWrap: { backgroundColor: C.mist, borderRadius: 20, padding: 14 },
-  input: { fontFamily: F.medium, fontSize: 16, color: C.ink, minHeight: 54, textAlignVertical: 'top' },
-  toolRow: { flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' },
-  toolPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFFFFF', paddingHorizontal: 12, height: 34, borderRadius: 12 },
-  toolTxt: { fontFamily: F.semi, fontSize: 12, lineHeight: 15, color: C.ink },
-  kicker: { fontFamily: F.semi, fontSize: 11.5, color: C.ink3, marginBottom: 4 },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  exChip: { backgroundColor: C.mist, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 14 },
-  exTxt: { fontFamily: F.medium, fontSize: 13, color: C.ink },
-  resultBox: { marginTop: 14, backgroundColor: C.mist, borderRadius: 22, padding: 16 },
+  inputWrap: { backgroundColor: C.mist, borderRadius: 18, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 11 },
+  input: { fontFamily: F.medium, fontSize: 16, lineHeight: 22, color: C.ink, minHeight: 54, textAlignVertical: 'top' },
+  toolRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+  },
+  toolLink: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 2 },
+  toolTxt: { fontFamily: F.semi, fontSize: 12.5, lineHeight: 16, color: C.ink2 },
+  toolDot: { fontFamily: F.medium, fontSize: 13, color: C.ink3 },
+  examplesWrap: { marginTop: 18 },
+  kicker: { fontFamily: F.semi, fontSize: 10.5, color: C.ink3, letterSpacing: 0.8, marginBottom: 6 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
+  exChip: {
+    backgroundColor: C.bg,
+    borderWidth: 1,
+    borderColor: C.border,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  exTxt: { fontFamily: F.medium, fontSize: 13, lineHeight: 17, color: C.ink },
+  resultSection: {
+    marginTop: 18,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+  },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  typePill: { backgroundColor: C.accentTint, paddingHorizontal: 11, paddingVertical: 5, borderRadius: 12 },
-  typePillTxt: { fontFamily: F.semi, fontSize: 12, color: C.accentDeep },
-  demoLink: { fontFamily: F.semi, fontSize: 12, color: C.ink2, textDecorationLine: 'underline' },
-  qaAns: { fontFamily: F.semi, fontSize: 15, color: C.ink, lineHeight: 22 },
+  intentKicker: {
+    fontFamily: F.bold,
+    fontSize: 11.5,
+    color: C.accentDeep,
+    textTransform: 'uppercase',
+    letterSpacing: 0.9,
+  },
+  inspectLink: { fontFamily: F.semi, fontSize: 12, color: C.ink2, textDecorationLine: 'underline' },
+  qaAns: { fontFamily: F.semi, fontSize: 15.5, color: C.ink, lineHeight: 23 },
+  qaList: { marginTop: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.border },
+  qaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 10 },
+  hairlineTop: { borderTopWidth: 1, borderTopColor: C.border },
   qaLbl: { fontFamily: F.medium, fontSize: 13.5, color: C.ink2 },
   qaVal: { fontFamily: F.bold, fontSize: 13.5, color: C.ink },
-  bigName: { fontFamily: F.bold, fontSize: 19, color: C.ink },
-  bigAmt: { fontFamily: F.bold, fontSize: 22 },
-  hRow: { gap: 7, paddingTop: 4 },
-  selChip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFFFFF', paddingHorizontal: 12, height: 36, borderRadius: 12 },
-  selChipOn: { backgroundColor: C.obsidian },
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
+  },
+  bigName: { fontFamily: F.bold, fontSize: 20, color: C.ink, letterSpacing: -0.3 },
+  bigAmt: { fontFamily: F.bold, fontSize: 24, letterSpacing: -0.5 },
+  hRow: { gap: 8, paddingTop: 2, alignItems: 'center' },
+  selChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: C.bg,
+    borderWidth: 1,
+    borderColor: C.border,
+    paddingHorizontal: 13,
+    height: 36,
+    borderRadius: 12,
+  },
+  selChipOn: { backgroundColor: C.obsidian, borderColor: C.obsidian },
   selTxt: { fontFamily: F.semi, fontSize: 12.5, lineHeight: 16, color: C.ink },
-  confirmBtn: { backgroundColor: C.accent, paddingVertical: 14, borderRadius: 16, alignItems: 'center' },
+  selTxtOn: { color: '#FFFFFF' },
+  confirmBtn: {
+    backgroundColor: C.accent,
+    paddingVertical: 15,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
   confirmTxt: { fontFamily: F.bold, fontSize: 15, color: '#FFFFFF' },
-  techBox: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.border },
+  techBox: { marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: C.border },
   techHdr: { fontFamily: F.semi, fontSize: 12.5, color: C.ink, marginBottom: 4 },
   techMono: { fontFamily: F.regular, fontSize: 11.5, color: C.ink2 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   barTok: { width: 84, fontFamily: F.medium, fontSize: 11, color: C.ink },
-  barTrack: { flex: 1, height: 6, backgroundColor: '#DCE2DF', borderRadius: 3, overflow: 'hidden' },
+  barTrack: { flex: 1, height: 6, backgroundColor: C.recessed, borderRadius: 3, overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3 },
   barNum: { width: 40, textAlign: 'right', fontFamily: F.semi, fontSize: 11, color: C.ink2 },
 });

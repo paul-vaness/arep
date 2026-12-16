@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
 import React, { useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -7,6 +6,7 @@ import ViewShot from 'react-native-view-shot';
 import type { WrappedData } from '../analytics/insights';
 import { C, F, TABULAR } from '../theme';
 import { compactPeso, peso } from '../utils/format';
+import { ArepIcon } from './ArepIcons';
 import { ArepMascot } from './ArepMascot';
 
 interface Props {
@@ -227,7 +227,7 @@ export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast 
               </View>
             </ViewShot>
             <Pressable onPress={handleShare} style={styles.shareBtn}>
-              <Feather name="share" size={15} color={C.ink} />
+              <ArepIcon name="share" size={16} color={C.ink} />
               <Text style={styles.shareBtnTxt}>Share Summary Card</Text>
             </Pressable>
             <Pressable onPress={handleClose} style={{ marginTop: 14 }}>
@@ -250,7 +250,7 @@ export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast 
               {idx + 1} / {TOTAL_SLIDES}
             </Text>
             <Pressable onPress={handleClose} style={styles.closeBtn} hitSlop={10}>
-              <Feather name="x" size={16} color="#F4F3EE" />
+              <ArepIcon name="close" size={16} color="#F4F3EE" />
             </Pressable>
           </View>
         </View>
@@ -269,13 +269,13 @@ export const WrappedModal: React.FC<Props> = ({ visible, data, onClose, onToast 
 
         {idx < TOTAL_SLIDES - 1 && (
           <View style={styles.navRow}>
-            <Pressable onPress={prev} disabled={idx === 0} style={styles.navBtn}>
-              <Feather name="arrow-left" size={14} color={idx === 0 ? '#5C5E5A' : '#F4F3EE'} />
+            <Pressable onPress={prev} disabled={idx === 0} style={styles.navBtn} hitSlop={8}>
+              <ArepIcon name="back" size={15} color={idx === 0 ? '#5C5E5A' : '#F4F3EE'} />
               <Text style={[styles.navHint, idx === 0 && { color: '#5C5E5A' }]}>Back</Text>
             </Pressable>
-            <Pressable onPress={next} style={styles.navBtn}>
+            <Pressable onPress={next} style={styles.navBtn} hitSlop={8}>
               <Text style={styles.navHint}>Next</Text>
-              <Feather name="arrow-right" size={14} color="#F4F3EE" />
+              <ArepIcon name="forward" size={15} color="#F4F3EE" />
             </Pressable>
           </View>
         )}

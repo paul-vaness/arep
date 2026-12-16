@@ -7,12 +7,13 @@ import { C, F } from '../theme';
 const FACE_ICON = require('../../assets/arep/face-icon.png');
 
 /**
- * Aesthetic arep. wordlogo paired with our Duolingo-style close-up dog badge.
+ * Clean geometric arep. wordmark with signature Maya-emerald dot.
+ * Wordmark-only by default (showMark = false) so top bars stay ultra-clean.
  */
 export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boolean }> = ({
   size = 24,
   light = false,
-  showMark = true,
+  showMark = false,
 }) => {
   const markSize = Math.round(size * 1.18);
   return (
@@ -34,7 +35,7 @@ export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boo
               height: Math.max(5.5, Math.round(size * 0.24)),
               borderRadius: 99,
               marginBottom: Math.round(size * 0.14),
-              backgroundColor: light ? '#93C5FD' : C.accent,
+              backgroundColor: light ? '#A7F3D0' : C.accent,
             },
           ]}
         />
@@ -43,12 +44,12 @@ export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boo
   );
 };
 
-// Cobalt, Obsidian, Amber-Gold, and Indigo achievement medal tiers (zero green!)
+// Maya Emerald, Obsidian, Brushed Gold, and Fresh Mint achievement medal tiers
 const TIER_COLORS: Record<MedalTier, { outer: string; inner: string; accent: string }> = {
-  emerald: { outer: '#2563EB', inner: '#1D4ED8', accent: '#EAF1FF' },
-  obsidian: { outer: '#171C2C', inner: '#0D101B', accent: '#F59E0B' },
-  gold: { outer: '#F59E0B', inner: '#D97706', accent: '#FFFBEB' },
-  mint: { outer: '#4F46E5', inner: '#3730A3', accent: '#EEF2FF' },
+  emerald: { outer: '#00B86B', inner: '#009958', accent: '#E6F8F0' },
+  obsidian: { outer: '#191D1C', inner: '#0E1111', accent: '#D4A853' },
+  gold: { outer: '#D4A853', inner: '#B68934', accent: '#FFFBEB' },
+  mint: { outer: '#0D9488', inner: '#0F766E', accent: '#CCFBF1' },
 };
 
 /**
@@ -62,7 +63,7 @@ export const BadgeMedal: React.FC<{
 }> = ({ tier, shape, earned, size = 44 }) => {
   const pal = earned
     ? TIER_COLORS[tier]
-    : { outer: '#D6DCE8', inner: '#E8EDF5', accent: '#FFFFFF' };
+    : { outer: '#DCE3E0', inner: '#EDF1EF', accent: '#FFFFFF' };
 
   return (
     <Svg width={size} height={size} viewBox="0 0 48 48">

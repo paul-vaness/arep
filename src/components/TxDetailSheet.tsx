@@ -1,10 +1,10 @@
-import { Feather } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
 import { C, F, TABULAR, catIcon } from '../theme';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, type Category, type Transaction } from '../types';
 import { dayLabel, peso, timeLabel } from '../utils/format';
+import { ArepIcon } from './ArepIcons';
 import { Sheet } from './Sheet';
 
 interface Props {
@@ -28,7 +28,7 @@ export const TxDetailSheet: React.FC<Props> = ({ tx, onClose, onToast }) => {
       title={tx.merchant || tx.category}
       subtitle={`${dayLabel(tx.date)} · ${timeLabel(tx.date)}`}
     >
-      <View style={styles.heroBox}>
+      <View style={styles.heroRow}>
         <Text style={[styles.amt, TABULAR, { color: tx.kind === 'income' ? C.accent : C.ink }]}>
           {tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : ''}
           {peso(tx.amount)}
@@ -42,8 +42,8 @@ export const TxDetailSheet: React.FC<Props> = ({ tx, onClose, onToast }) => {
       </View>
 
       {(tx.kind === 'expense' || tx.kind === 'income') && (
-        <View style={{ marginTop: 16 }}>
-          <Text style={styles.kicker}>Category</Text>
+        <View style={{ marginTop: 18 }}>
+          <Text style={styles.kicker}>CATEGORY</Text>
           <View style={styles.chipRow}>
             {cats.map((cat) => {
               const on = cat === tx.category;
@@ -59,8 +59,8 @@ export const TxDetailSheet: React.FC<Props> = ({ tx, onClose, onToast }) => {
                   }}
                   style={[styles.chip, on && styles.chipOn]}
                 >
-                  <Feather name={ci.icon} size={12} color={on ? '#FFF' : C.ink2} />
-                  <Text style={[styles.chipTxt, on && { color: '#FFF' }]}>{cat}</Text>
+                  <ArepIcon name={ci.icon} size={13} color={on ? '#FFFFFF' : C.ink2} active={on} />
+                  <Text style={[styles.chipTxt, on && styles.chipTxtOn]}>{cat}</Text>
                 </Pressable>
               );
             })}
@@ -83,15 +83,40 @@ export const TxDetailSheet: React.FC<Props> = ({ tx, onClose, onToast }) => {
 };
 
 const styles = StyleSheet.create({
-  heroBox: { backgroundColor: C.mist, borderRadius: 20, padding: 20, alignItems: 'center' },
-  amt: { fontFamily: F.bold, fontSize: 32, letterSpacing: -0.8 },
+  heroRow: {
+    paddingTop: 8,
+    paddingBottom: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
+    alignItems: 'center',
+  },
+  amt: { fontFamily: F.bold, fontSize: 34, letterSpacing: -0.9 },
   meta: { fontFamily: F.medium, fontSize: 13.5, color: C.ink2, marginTop: 4 },
   ref: { fontFamily: F.regular, fontSize: 12, color: C.ink3, marginTop: 3 },
-  kicker: { fontFamily: F.semi, fontSize: 12.5, color: C.ink2, marginBottom: 8 },
+  kicker: { fontFamily: F.semi, fontSize: 10.5, color: C.ink3, letterSpacing: 0.9, marginBottom: 10 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: C.mist, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12 },
-  chipOn: { backgroundColor: C.obsidian },
-  chipTxt: { fontFamily: F.semi, fontSize: 12.5, color: C.ink },
-  delBtn: { marginTop: 18, backgroundColor: C.dangerTint, paddingVertical: 13, borderRadius: 14, alignItems: 'center' },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: C.bg,
+    borderWidth: 1,
+    borderColor: C.border,
+    paddingHorizontal: 12,
+    height: 36,
+    borderRadius: 12,
+  },
+  chipOn: { backgroundColor: C.obsidian, borderColor: C.obsidian },
+  chipTxt: { fontFamily: F.semi, fontSize: 12.5, lineHeight: 16, color: C.ink },
+  chipTxtOn: { color: '#FFFFFF' },
+  delBtn: {
+    marginTop: 22,
+    backgroundColor: C.dangerTint,
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   delTxt: { fontFamily: F.semi, fontSize: 14, color: C.danger },
 });

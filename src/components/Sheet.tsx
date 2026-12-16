@@ -1,4 +1,3 @@
-import { Feather } from '@expo/vector-icons';
 import React from 'react';
 import {
   KeyboardAvoidingView,
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, F } from '../theme';
+import { ArepIcon } from './ArepIcons';
 
 interface SheetProps {
   visible: boolean;
@@ -47,7 +47,7 @@ export const Sheet: React.FC<SheetProps> = ({ visible, title, subtitle, onClose,
               </View>
               {rightAction}
               <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
-                <Feather name="x" size={17} color={C.ink2} />
+                <ArepIcon name="close" size={16} color={C.ink2} />
               </Pressable>
             </View>
           )}
@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     paddingTop: 6,
   },
   handleWrap: { alignItems: 'center', paddingVertical: 8 },
-  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#DCE2DF' },
+  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: C.border },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 14, gap: 10 },
   title: { fontFamily: F.bold, fontSize: 20, color: C.ink, letterSpacing: -0.3 },
   subtitle: { fontFamily: F.regular, fontSize: 13, color: C.ink2, marginTop: 2 },

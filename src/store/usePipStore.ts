@@ -98,7 +98,7 @@ const DEFAULT_PROFILE: UserProfile = {
   displayName: 'Paul Ramos',
   username: 'paulramos',
   bio: 'Saving smart every month',
-  avatarColor: '#2563EB',
+  avatarColor: '#00B86B',
   pinnedBadges: ['streak_7', 'zero_spend', 'smart_saver'],
   pinnedHighlights: ['top_spot', 'monthly_goal'],
 };
@@ -164,7 +164,7 @@ export const usePipStore = create<PipState>()(
         }
         const presetMap: Record<string, { name: string; type: Wallet['type']; color: string }> = {
           gcash: { name: 'GCash', type: 'ewallet', color: '#0D101B' },
-          maya: { name: 'Maya', type: 'ewallet', color: '#2563EB' },
+          maya: { name: 'Maya', type: 'ewallet', color: '#00B86B' },
           bpi: { name: 'BPI', type: 'bank', color: '#B91C1C' },
           bdo: { name: 'BDO', type: 'bank', color: '#1D4ED8' },
           gotyme: { name: 'GoTyme', type: 'bank', color: '#4F46E5' },
@@ -172,7 +172,7 @@ export const usePipStore = create<PipState>()(
         };
         const chosen = walletKeys.length > 0 ? walletKeys : ['gcash', 'cash'];
         const nextWallets: Wallet[] = chosen.map((k) => {
-          const p = presetMap[k] ?? { name: k.toUpperCase(), type: 'ewallet' as const, color: '#2563EB' };
+          const p = presetMap[k] ?? { name: k.toUpperCase(), type: 'ewallet' as const, color: '#00B86B' };
           return { id: `w_${k}`, key: k, name: p.name, type: p.type, balance: 0, color: p.color };
         });
         const total = Math.max(3000, monthlyBudget || 12000);

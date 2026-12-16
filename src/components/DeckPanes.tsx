@@ -1,13 +1,13 @@
-import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { nextBillDue } from '../ai/fuzzy/moneyHealth';
 import type { Reminder } from '../analytics/insights';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR, WALLET_PRESETS, catIcon, type IconName } from '../theme';
+import { C, F, TABULAR, WALLET_PRESETS, catIcon } from '../theme';
 import { EXPENSE_CATEGORIES, type ExpenseCategory, type Transaction, type Wallet } from '../types';
 import { compactPeso, dayLabel, dueLabel, peso, timeLabel } from '../utils/format';
+import { ArepIcon, type ArepIconName } from './ArepIcons';
 
 export type DeckTab = 'overview' | 'wallets' | 'upcoming' | 'loans' | 'goals' | 'activity' | 'year';
 
@@ -16,11 +16,11 @@ interface CommonProps {
   onActionSuccess?: (pose?: 'happy' | 'celebrating', note?: string) => void;
 }
 
-function walletIcon(type: Wallet['type']): IconName {
-  if (type === 'ewallet') return 'smartphone';
-  if (type === 'bank') return 'briefcase';
-  if (type === 'credit') return 'credit-card';
-  return 'dollar-sign';
+function walletIcon(type: Wallet['type']): ArepIconName {
+  if (type === 'ewallet') return 'phone';
+  if (type === 'bank') return 'bank';
+  if (type === 'credit') return 'wallet';
+  return 'cash';
 }
 
 function walletTypeLabel(type: Wallet['type']): string {
@@ -94,14 +94,14 @@ export const WalletsPane: React.FC<CommonProps> = ({ onToast, onActionSuccess })
           onPress={() => setMode(mode === 'transfer' ? 'none' : 'transfer')}
           style={[styles.lineBtn, mode === 'transfer' && styles.lineBtnOn]}
         >
-          <Feather name="repeat" size={13} color={mode === 'transfer' ? C.bg : C.ink} />
+          <ArepIcon name="transfer" size={14} color={mode === 'transfer' ? C.bg : C.ink} active={mode === 'transfer'} />
           <Text style={[styles.lineBtnTxt, mode === 'transfer' && styles.lineBtnTxtOn]}>Transfer</Text>
         </Pressable>
         <Pressable
           onPress={() => setMode(mode === 'add' ? 'none' : 'add')}
           style={[styles.lineBtn, mode === 'add' && styles.lineBtnOn]}
         >
-          <Feather name="plus" size={13} color={mode === 'add' ? C.bg : C.ink} />
+          <ArepIcon name="plus" size={14} color={mode === 'add' ? C.bg : C.ink} active={mode === 'add'} />
           <Text style={[styles.lineBtnTxt, mode === 'add' && styles.lineBtnTxtOn]}>Add account</Text>
         </Pressable>
       </View>
@@ -174,7 +174,7 @@ export const WalletsPane: React.FC<CommonProps> = ({ onToast, onActionSuccess })
 
       {wallets.map((w, idx) => (
         <View key={w.id} style={[styles.listRow, idx > 0 && styles.rowBorder]}>
-          <Feather name={walletIcon(w.type)} size={15} color={C.ink2} />
+          <ArepIcon name={walletIcon(w.type)} size={16} color={C.ink2} />
           <View style={{ flex: 1 }}>
             <Text style={styles.itemTitle}>{w.name}</Text>
             <Text style={styles.itemMeta}>{walletTypeLabel(w.type)}</Text>
@@ -269,14 +269,14 @@ export const UpcomingPane: React.FC<CommonProps & { reminders: Reminder[] }> = (
           onPress={() => setMode(mode === 'sub' ? 'none' : 'sub')}
           style={[styles.lineBtn, mode === 'sub' && styles.lineBtnOn]}
         >
-          <Feather name="plus" size={13} color={mode === 'sub' ? C.bg : C.ink} />
+          <ArepIcon name="plus" size={14} color={mode === 'sub' ? C.bg : C.ink} active={mode === 'sub'} />
           <Text style={[styles.lineBtnTxt, mode === 'sub' && styles.lineBtnTxtOn]}>Subscription</Text>
         </Pressable>
         <Pressable
           onPress={() => setMode(mode === 'bill' ? 'none' : 'bill')}
           style={[styles.lineBtn, mode === 'bill' && styles.lineBtnOn]}
         >
-          <Feather name="plus" size={13} color={mode === 'bill' ? C.bg : C.ink} />
+          <ArepIcon name="plus" size={14} color={mode === 'bill' ? C.bg : C.ink} active={mode === 'bill'} />
           <Text style={[styles.lineBtnTxt, mode === 'bill' && styles.lineBtnTxtOn]}>Monthly bill</Text>
         </Pressable>
       </View>
@@ -316,7 +316,7 @@ export const UpcomingPane: React.FC<CommonProps & { reminders: Reminder[] }> = (
 
       {reminders.length > 0 && (
         <View style={styles.alertRow}>
-          <Feather name="clock" size={14} color={C.warn} />
+          <ArepIcon name="clock" size={15} color={C.warn} />
           <Text style={styles.alertRowTxt} numberOfLines={2}>
             {reminders[0].title}
           </Text>
@@ -428,7 +428,7 @@ export const LoansPane: React.FC<CommonProps> = ({ onToast, onActionSuccess }) =
     <View style={styles.paneWrap}>
       <View style={styles.actionStrip}>
         <Pressable onPress={() => setShowAdd((v) => !v)} style={[styles.lineBtn, showAdd && styles.lineBtnOn]}>
-          <Feather name={showAdd ? 'x' : 'plus'} size={13} color={showAdd ? C.bg : C.ink} />
+          <ArepIcon name={showAdd ? 'close' : 'plus'} size={14} color={showAdd ? C.bg : C.ink} active={showAdd} />
           <Text style={[styles.lineBtnTxt, showAdd && styles.lineBtnTxtOn]}>
             {showAdd ? 'Close' : 'Add loan / installment'}
           </Text>
@@ -568,7 +568,7 @@ export const GoalsPane: React.FC<CommonProps> = ({ onToast, onActionSuccess }) =
     <View style={styles.paneWrap}>
       <View style={styles.actionStrip}>
         <Pressable onPress={() => setShowAdd((v) => !v)} style={[styles.lineBtn, showAdd && styles.lineBtnOn]}>
-          <Feather name={showAdd ? 'x' : 'plus'} size={13} color={showAdd ? C.bg : C.ink} />
+          <ArepIcon name={showAdd ? 'close' : 'plus'} size={14} color={showAdd ? C.bg : C.ink} active={showAdd} />
           <Text style={[styles.lineBtnTxt, showAdd && styles.lineBtnTxtOn]}>{showAdd ? 'Close' : 'New goal'}</Text>
         </Pressable>
       </View>
@@ -688,7 +688,7 @@ export const ActivityPane: React.FC<{ onSelectTx: (tx: Transaction) => void }> =
       </View>
 
       <View style={styles.searchLine}>
-        <Feather name="search" size={14} color={C.ink3} />
+        <ArepIcon name="search" size={15} color={C.ink3} />
         <TextInput
           value={q}
           onChangeText={setQ}
@@ -698,7 +698,7 @@ export const ActivityPane: React.FC<{ onSelectTx: (tx: Transaction) => void }> =
         />
         {q.length > 0 && (
           <Pressable onPress={() => setQ('')} hitSlop={8}>
-            <Feather name="x" size={14} color={C.ink3} />
+            <ArepIcon name="close" size={14} color={C.ink3} />
           </Pressable>
         )}
       </View>
@@ -711,7 +711,7 @@ export const ActivityPane: React.FC<{ onSelectTx: (tx: Transaction) => void }> =
           const w = walletMap.get(tx.walletId);
           return (
             <Pressable key={tx.id} onPress={() => onSelectTx(tx)} style={[styles.listRow, idx > 0 && styles.rowBorder]}>
-              <Feather name={ci.icon} size={15} color={C.ink2} />
+              <ArepIcon name={ci.icon} size={16} color={C.ink2} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.itemTitle} numberOfLines={1}>
                   {tx.merchant || tx.category}
@@ -776,7 +776,7 @@ export const BudgetLimitsList: React.FC<CommonProps> = ({ onToast, onActionSucce
             }}
             style={[styles.listRow, idx > 0 && styles.rowBorder]}
           >
-            <Feather name={ci.icon} size={14} color={C.ink2} />
+            <ArepIcon name={ci.icon} size={15} color={C.ink2} />
             <Text style={[styles.itemTitle, { flex: 1 }]}>{cat}</Text>
             {editing === cat ? (
               <View style={styles.inlineRow}>
@@ -945,7 +945,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   filterTab: { paddingVertical: 9, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
-  filterTabOn: { borderBottomColor: C.ink },
+  filterTabOn: { borderBottomColor: C.accent },
   filterTxt: { fontFamily: F.medium, fontSize: 13, color: C.ink3 },
   filterTxtOn: { fontFamily: F.semi, color: C.ink },
   searchLine: {

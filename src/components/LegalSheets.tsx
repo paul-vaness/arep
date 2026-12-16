@@ -9,34 +9,34 @@ import { Sheet } from './Sheet';
  */
 export const CreditsSheet: React.FC<{ visible: boolean; onClose: () => void }> = ({ visible, onClose }) => (
   <Sheet visible={visible} onClose={onClose} title="About & Credits" subtitle="CSELEC1 · Intelligent Systems" full>
-    <View style={styles.brandBox}>
-      <ArepLogo size={28} />
+    <View style={styles.brandHeader}>
+      <ArepLogo size={30} />
       <Text style={styles.intro}>
         Arep is an intelligent, local-first money companion built for Filipino e-wallet and cash users. It understands natural Taglish and English, tolerates everyday typos, parses bank and e-wallet SMS alerts, checks affordability before you spend, spots personal habits, and adapts as you use it.
       </Text>
-      <View style={styles.coursePill}>
+      <View style={styles.courseNote}>
         <Text style={styles.courseTxt}>Final Project for CSELEC1 · Submitted to Prof. Alain Anuevo</Text>
       </View>
     </View>
 
-    <View style={styles.section}>
+    <View style={styles.creditRow}>
       <Text style={styles.role}>Lead Developer</Text>
       <Text style={styles.member}>Paul Vaness Ramos</Text>
     </View>
 
-    <View style={styles.section}>
+    <View style={styles.creditRow}>
       <Text style={styles.role}>Documentation</Text>
       <Text style={styles.member}>Ishee Margareth Esteleydes</Text>
     </View>
 
-    <View style={styles.section}>
+    <View style={styles.creditRow}>
       <Text style={styles.role}>Testers</Text>
       <Text style={styles.member}>John Errol Siervo</Text>
       <Text style={styles.member}>Angelo Ballan</Text>
       <Text style={styles.member}>Mark Anthony Gomez</Text>
     </View>
 
-    <View style={styles.section}>
+    <View style={styles.creditRow}>
       <Text style={styles.role}>Quality Assurance</Text>
       <Text style={styles.member}>Ayessa Digno</Text>
       <Text style={styles.member}>Rica Mae Bautista</Text>
@@ -51,7 +51,7 @@ export const CreditsSheet: React.FC<{ visible: boolean; onClose: () => void }> =
  */
 export const TermsSheet: React.FC<{ visible: boolean; onClose: () => void }> = ({ visible, onClose }) => (
   <Sheet visible={visible} onClose={onClose} title="Terms & Privacy" subtitle="Effective December 2026" full>
-    <View style={styles.clause}>
+    <View style={styles.clauseFirst}>
       <Text style={styles.clauseTitle}>1. Local-First Privacy</Text>
       <Text style={styles.clauseBody}>
         All financial records, balances, custom categories, profile details, and achievements are stored strictly on your device using local storage. Arep does not transmit your personal financial data to external servers and never requests bank or e-wallet login credentials.
@@ -82,15 +82,44 @@ export const TermsSheet: React.FC<{ visible: boolean; onClose: () => void }> = (
 );
 
 const styles = StyleSheet.create({
-  brandBox: { backgroundColor: C.mist, borderRadius: 20, padding: 18, marginBottom: 14, gap: 10 },
-  intro: { fontFamily: F.regular, fontSize: 13.5, lineHeight: 20, color: C.ink2 },
-  coursePill: { backgroundColor: C.accentTint, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12 },
-  courseTxt: { fontFamily: F.semi, fontSize: 12, lineHeight: 16, color: C.accentDeep },
-  section: { backgroundColor: C.mist, borderRadius: 16, padding: 14, marginBottom: 10, gap: 3 },
-  role: { fontFamily: F.bold, fontSize: 11, color: C.accent, textTransform: 'uppercase', letterSpacing: 0.7, marginBottom: 2 },
-  member: { fontFamily: F.semi, fontSize: 15, lineHeight: 21, color: C.ink },
-  ver: { fontFamily: F.medium, fontSize: 12, color: C.ink3, textAlign: 'center', marginTop: 10 },
-  clause: { backgroundColor: C.mist, borderRadius: 16, padding: 15, marginBottom: 10, gap: 5 },
-  clauseTitle: { fontFamily: F.bold, fontSize: 14.5, color: C.ink },
-  clauseBody: { fontFamily: F.regular, fontSize: 13.5, lineHeight: 20, color: C.ink2 },
+  brandHeader: {
+    paddingTop: 4,
+    paddingBottom: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
+    gap: 10,
+  },
+  intro: { fontFamily: F.regular, fontSize: 13.5, lineHeight: 21, color: C.ink2 },
+  courseNote: {
+    borderLeftWidth: 2,
+    borderLeftColor: C.accent,
+    paddingLeft: 10,
+    marginTop: 2,
+  },
+  courseTxt: { fontFamily: F.semi, fontSize: 12.5, lineHeight: 18, color: C.ink },
+  creditRow: {
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
+    gap: 3,
+  },
+  role: {
+    fontFamily: F.bold,
+    fontSize: 10.5,
+    color: C.accentDeep,
+    textTransform: 'uppercase',
+    letterSpacing: 0.9,
+    marginBottom: 2,
+  },
+  member: { fontFamily: F.semi, fontSize: 15.5, lineHeight: 22, color: C.ink },
+  ver: { fontFamily: F.medium, fontSize: 12, color: C.ink3, textAlign: 'center', marginTop: 18 },
+  clauseFirst: { paddingTop: 4, paddingBottom: 16, gap: 6 },
+  clause: {
+    paddingVertical: 16,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+    gap: 6,
+  },
+  clauseTitle: { fontFamily: F.bold, fontSize: 15, color: C.ink, letterSpacing: -0.1 },
+  clauseBody: { fontFamily: F.regular, fontSize: 13.5, lineHeight: 21, color: C.ink2 },
 });

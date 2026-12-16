@@ -10,7 +10,7 @@ interface Props {
 }
 
 /**
- * Full-screen Royal Cobalt splash art with spring entrance and smooth fade-out.
+ * Full-screen Maya Emerald splash art with spring entrance and smooth fade-out.
  */
 export const SplashOverlay: React.FC<Props> = ({ onFinish }) => {
   const opacity = useRef(new Animated.Value(1)).current;
@@ -53,8 +53,8 @@ const styles = StyleSheet.create({
     zIndex: 99,
   },
   artWrap: { alignItems: 'center', justifyContent: 'center', width: 220, height: 220 },
-  halo: { position: 'absolute', width: 176, height: 176, borderRadius: 88, backgroundColor: 'rgba(255,255,255,0.14)' },
+  halo: { position: 'absolute', width: 176, height: 176, borderRadius: 88, backgroundColor: 'rgba(255,255,255,0.16)' },
   dog: { width: 196, height: 196 },
   brandWrap: { alignItems: 'center', marginTop: 10, gap: 6 },
-  tagline: { fontFamily: F.medium, fontSize: 15, color: '#DBEAFE', letterSpacing: 0.1 },
+  tagline: { fontFamily: F.medium, fontSize: 15, color: '#D1FAE5', letterSpacing: 0.1 },
 });

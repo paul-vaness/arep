@@ -1,10 +1,10 @@
-import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { computeAchievements, computeProfileHighlights } from '../analytics/achievements';
 import { getSmartObservations } from '../analytics/insights';
+import { ArepIcon } from '../components/ArepIcons';
 import { ArepLogo, BadgeMedal } from '../components/BrandMark';
 import { Sheet } from '../components/Sheet';
 import { usePipStore } from '../store/usePipStore';
@@ -13,6 +13,7 @@ import type { HighlightKey } from '../types';
 import { compactPeso } from '../utils/format';
 
 const DOG_MINI = require('../../assets/arep/calm.png');
+const webNoOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null;
 
 interface Props {
   onOpenSettings: () => void;
@@ -105,15 +106,16 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
 
   return (
     <View style={styles.root}>
+      {/* Wordmark-ONLY Top Bar */}
       <View style={styles.topBar}>
-        <ArepLogo size={25} />
+        <ArepLogo size={26} showMark={false} />
         <Pressable onPress={onOpenSettings} style={styles.gearBtn} hitSlop={8}>
-          <Feather name="settings" size={20} color={C.ink} />
+          <ArepIcon name="settings" size={21} color={C.ink} />
         </Pressable>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        {/* Midnight Obsidian Identity Card — optically centered stat pills */}
+        {/* Sleek Obsidian Identity Card — 3 clean single-line stat items, zero nested pills */}
         <View style={styles.idCard}>
           <View style={styles.idTop}>
             <View style={styles.avatarWrap}>
@@ -131,7 +133,7 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
                   {profile.displayName}
                 </Text>
                 <Pressable onPress={openEditor} hitSlop={8} style={styles.editIcon}>
-                  <Feather name="edit-2" size={14} color="#94A3B8" />
+                  <ArepIcon name="edit" size={14} color="#9BA5A0" />
                 </Pressable>
               </View>
               <Text style={styles.handle}>@{profile.username}</Text>
@@ -143,34 +145,40 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
             </View>
           </View>
 
-          <View style={styles.statPills}>
-            <View style={styles.statPill}>
-              <Feather name="zap" size={13} color={C.emeraldBright} />
-              <Text style={[styles.statPillTxt, TABULAR]} numberOfLines={1}>{ach.streakDays}d</Text>
+          <View style={styles.statStrip}>
+            <View style={styles.statItem}>
+              <ArepIcon name="spark" size={14} color={C.emeraldBright} />
+              <Text style={[styles.statTxt, TABULAR]} numberOfLines={1}>
+                {ach.streakDays}d
+              </Text>
             </View>
-            <View style={styles.statPill}>
-              <Feather name="shield" size={13} color={C.emeraldBright} />
-              <Text style={[styles.statPillTxt, TABULAR]} numberOfLines={1}>{compactPeso(ach.totalSavedGoals)}</Text>
+            <View style={styles.statSep} />
+            <View style={styles.statItem}>
+              <ArepIcon name="shield" size={14} color={C.emeraldBright} />
+              <Text style={[styles.statTxt, TABULAR]} numberOfLines={1}>
+                {compactPeso(ach.totalSavedGoals)}
+              </Text>
             </View>
-            <View style={styles.statPill}>
-              <Feather name="award" size={13} color={C.amber} />
-              <Text style={[styles.statPillTxt, TABULAR]} numberOfLines={1}>Lvl {ach.level}</Text>
+            <View style={styles.statSep} />
+            <View style={styles.statItem}>
+              <ArepIcon name="award" size={14} color={C.amber} />
+              <Text style={[styles.statTxt, TABULAR]} numberOfLines={1}>
+                Lvl {ach.level}
+              </Text>
             </View>
           </View>
         </View>
 
-        {/* What Arep Noticed About You (Wow Factor Habit Intelligence — zero jargon!) */}
+        {/* What Arep Noticed — Clean Typographic Hairline Rows (ZERO grey cards or pill tags) */}
         {observations.length > 0 && (
           <>
             <View style={styles.secRow}>
               <Text style={styles.secTitle}>What Arep Noticed</Text>
             </View>
             <View style={styles.obsList}>
-              {observations.slice(0, 3).map((o) => (
-                <View key={o.id} style={styles.obsCard}>
-                  <View style={styles.obsBadge}>
-                    <Text style={styles.obsBadgeTxt}>{o.tag}</Text>
-                  </View>
+              {observations.slice(0, 3).map((o, idx) => (
+                <View key={o.id} style={[styles.obsRow, idx > 0 && styles.obsRowDiv]}>
+                  <Text style={styles.obsTag}>{o.tag.toUpperCase()}</Text>
                   <Text style={styles.obsTitle}>{o.title}</Text>
                   <Text style={styles.obsDetail}>{o.detail}</Text>
                 </View>
@@ -229,7 +237,7 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
               >
                 {!b.earned && (
                   <View style={styles.lockIcon}>
-                    <Feather name="lock" size={11} color={C.ink3} />
+                    <ArepIcon name="lock" size={11} color={C.ink3} />
                   </View>
                 )}
                 <BadgeMedal tier={b.tier} shape={b.shape} earned={b.earned} size={42} />
@@ -245,9 +253,9 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
         </View>
 
         {/* Customizable Personal Highlights */}
-        <View style={[styles.secBetween, { marginTop: 22 }]}>
+        <View style={[styles.secBetween, { marginTop: 24 }]}>
           <Text style={styles.secTitle}>My Highlights</Text>
-          <Pressable onPress={() => setCustomizeOpen(true)}>
+          <Pressable onPress={() => setCustomizeOpen(true)} hitSlop={8}>
             <Text style={styles.customLink}>Customize</Text>
           </Pressable>
         </View>
@@ -263,7 +271,7 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
               <View key={key} style={styles.hlCard}>
                 {ring !== undefined ? (
                   <Svg width={40} height={40} viewBox="0 0 40 40">
-                    <Circle cx="20" cy="20" r={r} stroke="#DCE3F0" strokeWidth="4" fill="none" />
+                    <Circle cx="20" cy="20" r={r} stroke={C.recessed} strokeWidth="4" fill="none" />
                     <Circle
                       cx="20"
                       cy="20"
@@ -280,8 +288,8 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
                   </Svg>
                 ) : (
                   <View style={styles.hlIconBox}>
-                    <Feather
-                      name={key === 'top_spot' ? 'coffee' : key === 'streak' ? 'zap' : key === 'peak_hour' ? 'clock' : 'repeat'}
+                    <ArepIcon
+                      name={key === 'top_spot' ? 'coffee' : key === 'streak' ? 'spark' : key === 'peak_hour' ? 'clock' : 'repeat'}
                       size={18}
                       color={C.accent}
                     />
@@ -303,11 +311,11 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
         {/* Footer links: Credits & Terms of Service */}
         <View style={styles.footerLinks}>
           <Pressable onPress={onOpenCredits} style={styles.footerBtn}>
-            <Feather name="users" size={14} color={C.ink2} />
+            <ArepIcon name="users" size={15} color={C.ink2} />
             <Text style={styles.footerBtnTxt}>About & Credits</Text>
           </Pressable>
           <Pressable onPress={onOpenTerms} style={styles.footerBtn}>
-            <Feather name="file-text" size={14} color={C.ink2} />
+            <ArepIcon name="doc" size={15} color={C.ink2} />
             <Text style={styles.footerBtnTxt}>Terms & Privacy</Text>
           </Pressable>
         </View>
@@ -327,11 +335,11 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
             ))}
           </View>
           <Text style={styles.fLbl}>Display name</Text>
-          <TextInput value={nameVal} onChangeText={setNameVal} placeholder="Your name" placeholderTextColor={C.ink3} style={styles.input} />
+          <TextInput value={nameVal} onChangeText={setNameVal} placeholder="Your name" placeholderTextColor={C.ink3} style={[styles.input, webNoOutline]} />
           <Text style={styles.fLbl}>Username</Text>
-          <TextInput value={userVal} onChangeText={setUserVal} autoCapitalize="none" placeholder="username" placeholderTextColor={C.ink3} style={styles.input} />
+          <TextInput value={userVal} onChangeText={setUserVal} autoCapitalize="none" placeholder="username" placeholderTextColor={C.ink3} style={[styles.input, webNoOutline]} />
           <Text style={styles.fLbl}>Personal motto or goal</Text>
-          <TextInput value={bioVal} onChangeText={setBioVal} placeholder="Saving for a new phone" placeholderTextColor={C.ink3} style={styles.input} />
+          <TextInput value={bioVal} onChangeText={setBioVal} placeholder="Saving for a new phone" placeholderTextColor={C.ink3} style={[styles.input, webNoOutline]} />
           <Pressable onPress={saveProfile} style={styles.saveBtn}>
             <Text style={styles.saveBtnTxt}>Save Profile</Text>
           </Pressable>
@@ -340,8 +348,8 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
 
       {/* Customize Highlights Sheet */}
       <Sheet visible={customizeOpen} onClose={() => setCustomizeOpen(false)} title="My Highlights" subtitle="Pick 2 summaries for your profile">
-        <View style={{ gap: 8 }}>
-          {(Object.keys(highlights) as HighlightKey[]).map((key) => {
+        <View style={styles.pickList}>
+          {(Object.keys(highlights) as HighlightKey[]).map((key, idx) => {
             const h = highlights[key];
             const on = profile.pinnedHighlights.includes(key);
             return (
@@ -351,13 +359,15 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
                   togglePinHighlight(key);
                   Haptics.selectionAsync().catch(() => {});
                 }}
-                style={[styles.pickRow, on && styles.pickRowOn]}
+                style={[styles.pickRow, idx > 0 && styles.pickRowDiv]}
               >
                 <View style={{ flex: 1 }}>
                   <Text style={styles.pickTitle}>{h.label}</Text>
                   <Text style={styles.pickVal}>{h.value}</Text>
                 </View>
-                <Feather name={on ? 'check-circle' : 'circle'} size={18} color={on ? C.accent : C.ink3} />
+                <View style={[styles.pickCheck, on && styles.pickCheckOn]}>
+                  {on && <ArepIcon name="check" size={12} color="#FFFFFF" />}
+                </View>
               </Pressable>
             );
           })}
@@ -369,10 +379,17 @@ export const ProfileScreen: React.FC<Props> = ({ onOpenSettings, onOpenCredits, 
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22, paddingTop: 10, paddingBottom: 10 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    paddingBottom: 10,
+  },
   gearBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
-  scroll: { paddingHorizontal: 22, paddingBottom: 118 },
-  idCard: { backgroundColor: C.obsidian, borderRadius: 24, padding: 18 },
+  scroll: { paddingHorizontal: 22, paddingBottom: 112 },
+  idCard: { backgroundColor: C.obsidian, borderRadius: 24, padding: 20 },
   idTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatarWrap: { position: 'relative' },
   avatarLg: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
@@ -384,7 +401,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#1E2538',
+    backgroundColor: C.obsidianCard,
     borderWidth: 2,
     borderColor: C.obsidian,
     alignItems: 'center',
@@ -393,39 +410,41 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   displayName: { fontFamily: F.bold, fontSize: 20, lineHeight: 25, color: '#FFFFFF', flexShrink: 1 },
   editIcon: { padding: 4 },
-  handle: { fontFamily: F.medium, fontSize: 13, lineHeight: 17, color: '#94A3B8', marginTop: 1 },
+  handle: { fontFamily: F.medium, fontSize: 13, lineHeight: 17, color: '#9BA5A0', marginTop: 1 },
   bio: { fontFamily: F.regular, fontSize: 13, lineHeight: 18, color: '#CBD5E1', marginTop: 4 },
-  statPills: { flexDirection: 'row', gap: 8, marginTop: 16 },
-  statPill: {
+  statStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 18,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: C.obsidianLine,
+  },
+  statItem: {
     flex: 1,
-    height: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: C.obsidianCard,
-    borderWidth: 1,
-    borderColor: C.obsidianLine,
-    borderRadius: 14,
-    paddingHorizontal: 6,
   },
-  statPillTxt: { fontFamily: F.semi, fontSize: 12, lineHeight: 15, color: '#FFFFFF' },
-  secRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 22, marginBottom: 10 },
+  statSep: { width: 1, height: 14, backgroundColor: C.obsidianLine },
+  statTxt: { fontFamily: F.semi, fontSize: 13, lineHeight: 16, color: '#FFFFFF' },
+  secRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 24, marginBottom: 10 },
   secBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   secTitle: { fontFamily: F.bold, fontSize: 17, lineHeight: 22, color: C.ink },
   secSub: { fontFamily: F.medium, fontSize: 14, color: C.ink2 },
   customLink: { fontFamily: F.semi, fontSize: 13, color: C.accent },
-  obsList: { gap: 10 },
-  obsCard: { backgroundColor: C.mist, borderRadius: 18, padding: 14 },
-  obsBadge: { alignSelf: 'flex-start', backgroundColor: C.accentTint, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 8, marginBottom: 6 },
-  obsBadgeTxt: { fontFamily: F.bold, fontSize: 10, lineHeight: 13, color: C.accent, letterSpacing: 0.7 },
+  obsList: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.border },
+  obsRow: { paddingVertical: 13 },
+  obsRowDiv: { borderTopWidth: 1, borderTopColor: C.border },
+  obsTag: { fontFamily: F.bold, fontSize: 10, lineHeight: 14, color: C.accent, letterSpacing: 0.9, marginBottom: 3 },
   obsTitle: { fontFamily: F.semi, fontSize: 14.5, lineHeight: 20, color: C.ink },
   obsDetail: { fontFamily: F.regular, fontSize: 12.5, lineHeight: 18, color: C.ink2, marginTop: 2 },
   showcaseRow: { flexDirection: 'row', gap: 10 },
   showcaseTile: {
     flex: 1,
     backgroundColor: C.mist,
-    borderRadius: 18,
+    borderRadius: 16,
     paddingVertical: 14,
     paddingHorizontal: 8,
     alignItems: 'center',
@@ -436,13 +455,13 @@ const styles = StyleSheet.create({
   achTile: {
     width: '31.5%',
     backgroundColor: C.mist,
-    borderRadius: 18,
+    borderRadius: 16,
     paddingVertical: 14,
     paddingHorizontal: 6,
     alignItems: 'center',
     gap: 8,
   },
-  achLocked: { backgroundColor: '#FAFBFD', borderWidth: 1, borderColor: C.border },
+  achLocked: { backgroundColor: C.bg, borderWidth: 1, borderColor: C.border },
   lockIcon: { position: 'absolute', top: 8, right: 8 },
   achLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, maxWidth: '100%' },
   pinDot: { width: 5.5, height: 5.5, borderRadius: 3, backgroundColor: C.accent },
@@ -452,8 +471,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: C.mist,
-    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 16,
     padding: 14,
   },
   hlIconBox: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accentTint, alignItems: 'center', justifyContent: 'center' },
@@ -467,8 +487,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    backgroundColor: C.mist,
-    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 12,
   },
   footerBtnTxt: { fontFamily: F.semi, fontSize: 13, lineHeight: 16, color: C.ink2 },
   formGap: { gap: 10 },
@@ -476,11 +497,31 @@ const styles = StyleSheet.create({
   colorRow: { flexDirection: 'row', gap: 10 },
   colorDot: { width: 32, height: 32, borderRadius: 16 },
   colorDotOn: { borderWidth: 3, borderColor: C.ink },
-  input: { backgroundColor: C.mist, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontFamily: F.medium, fontSize: 14.5, color: C.ink },
-  saveBtn: { marginTop: 8, backgroundColor: C.accent, paddingVertical: 14, borderRadius: 14, alignItems: 'center' },
+  input: {
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontFamily: F.medium,
+    fontSize: 14.5,
+    color: C.ink,
+  },
+  saveBtn: { marginTop: 8, backgroundColor: C.accent, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
   saveBtnTxt: { fontFamily: F.semi, fontSize: 15, color: '#FFFFFF' },
-  pickRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.mist, padding: 14, borderRadius: 16 },
-  pickRowOn: { backgroundColor: C.accentTint },
+  pickList: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.border },
+  pickRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
+  pickRowDiv: { borderTopWidth: 1, borderTopColor: C.border },
   pickTitle: { fontFamily: F.semi, fontSize: 14.5, color: C.ink },
   pickVal: { fontFamily: F.regular, fontSize: 12.5, color: C.ink2, marginTop: 1 },
+  pickCheck: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: C.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickCheckOn: { backgroundColor: C.accent, borderColor: C.accent },
 });

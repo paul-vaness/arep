@@ -5,7 +5,6 @@ import {
   Outfit_700Bold,
   useFonts,
 } from '@expo-google-fonts/outfit';
-import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
@@ -14,6 +13,7 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-nativ
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { computeHealthInputs, evaluateMoneyHealth } from './src/ai/fuzzy/moneyHealth';
 import { computeHabits, computeWrapped, getReminders, getSmartObservations } from './src/analytics/insights';
+import { ArepIcon, type ArepIconName } from './src/components/ArepIcons';
 import type { ArepPose } from './src/components/ArepMascot';
 import { BrainSheet } from './src/components/BrainSheet';
 import { BudgetLimitsList } from './src/components/DeckPanes';
@@ -31,18 +31,45 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { WalletsScreen } from './src/screens/WalletsScreen';
 import { usePipStore } from './src/store/usePipStore';
-import { C, F, type IconName, softShadow } from './src/theme';
+import { C, F } from './src/theme';
 import type { Transaction } from './src/types';
 import { peso } from './src/utils/format';
 
 type MainTab = 'home' | 'wallets' | 'activity' | 'profile';
 
-const DOCK_ITEMS: { id: MainTab; label: string; icon: IconName }[] = [
+const DOCK_ITEMS: { id: MainTab; label: string; icon: ArepIconName }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
-  { id: 'wallets', label: 'Wallets', icon: 'credit-card' },
+  { id: 'wallets', label: 'Wallets', icon: 'wallet' },
   { id: 'activity', label: 'Activity', icon: 'activity' },
-  { id: 'profile', label: 'Profile', icon: 'user' },
+  { id: 'profile', label: 'Profile', icon: 'profile' },
 ];
+
+const DockTabButton: React.FC<{
+  label: string;
+  icon: ArepIconName;
+  active: boolean;
+  onPress: () => void;
+}> = ({ label, icon, active, onPress }) => {
+  const scale = useRef(new Animated.Value(active ? 1.12 : 1)).current;
+
+  useEffect(() => {
+    Animated.spring(scale, {
+      toValue: active ? 1.12 : 1,
+      friction: 6,
+      tension: 190,
+      useNativeDriver: true,
+    }).start();
+  }, [active, scale]);
+
+  return (
+    <Pressable onPress={onPress} style={styles.dockItem} hitSlop={4}>
+      <Animated.View style={{ transform: [{ scale }] }}>
+        <ArepIcon name={icon} size={22} color={active ? C.accent : C.ink3} active={active} />
+      </Animated.View>
+      <Text style={[styles.dockLbl, active && styles.dockLblOn]}>{label}</Text>
+    </Pressable>
+  );
+};
 
 function ArepShell() {
   const insets = useSafeAreaInsets();
@@ -270,31 +297,25 @@ function ArepShell() {
             )}
           </Animated.View>
 
-          {/* Minimal Floating 4-Tab Bottom Dock */}
-          <View style={[styles.dockWrap, { bottom: Math.max(insets.bottom, 12) }]}>
-            <View style={[styles.dock, softShadow]}>
-              {DOCK_ITEMS.map((item) => {
-                const active = tab === item.id;
-                return (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setTab(item.id);
-                    }}
-                    style={[styles.dockItem, active && styles.dockItemOn]}
-                  >
-                    <Feather name={item.icon} size={19} color={active ? C.accent : C.ink2} />
-                    <Text style={[styles.dockLbl, active && styles.dockLblOn]}>{item.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+          {/* Ultra-sleek Flat Hairline 4-Tab Bottom Dock — Zero Pill-on-Pill */}
+          <View style={[styles.dock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+            {DOCK_ITEMS.map((item) => (
+              <DockTabButton
+                key={item.id}
+                label={item.label}
+                icon={item.icon}
+                active={tab === item.id}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setTab(item.id);
+                }}
+              />
+            ))}
           </View>
 
           {/* Toast */}
           {toast && (
-            <Animated.View pointerEvents="none" style={[styles.toast, { bottom: Math.max(insets.bottom, 12) + 74 }]}>
+            <Animated.View pointerEvents="none" style={[styles.toast, { bottom: Math.max(insets.bottom, 10) + 74 }]}>
               <Text style={styles.toastTxt}>{toast}</Text>
             </Animated.View>
           )}
@@ -320,9 +341,9 @@ function ArepShell() {
             <Text style={styles.emptyTxt}>You're all caught up.</Text>
           </View>
         ) : (
-          <View style={{ gap: 10 }}>
-            {reminders.map((r) => (
-              <View key={r.id} style={styles.remCard}>
+          <View>
+            {reminders.map((r, idx) => (
+              <View key={r.id} style={[styles.remRow, idx > 0 && styles.remRowDiv]}>
                 <Text style={styles.remTitle}>{r.title}</Text>
                 <Text style={styles.remSub}>{r.subtitle}</Text>
               </View>
@@ -391,28 +412,28 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FFFFFF' },
-  dockWrap: { position: 'absolute', left: 18, right: 18, alignItems: 'center' },
+  safe: { flex: 1, backgroundColor: C.bg },
   dock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 32,
-    padding: 6,
-    borderWidth: 1,
-    borderColor: C.border,
-    width: '100%',
+    backgroundColor: C.bg,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+    paddingTop: 10,
+    paddingHorizontal: 12,
   },
   dockItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
-    borderRadius: 26,
-    gap: 3,
+    paddingVertical: 4,
+    gap: 4,
   },
-  dockItemOn: { backgroundColor: C.accentTint },
-  dockLbl: { fontFamily: F.medium, fontSize: 11, lineHeight: 14, color: C.ink2 },
-  dockLblOn: { fontFamily: F.semi, color: C.accentDeep },
+  dockLbl: { fontFamily: F.medium, fontSize: 11, lineHeight: 14, color: C.ink3 },
+  dockLblOn: { fontFamily: F.semi, color: C.accent },
   toast: {
     position: 'absolute',
     left: 24,
@@ -420,13 +441,14 @@ const styles = StyleSheet.create({
     backgroundColor: C.obsidian,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderRadius: 16,
+    borderRadius: 14,
     alignItems: 'center',
   },
   toastTxt: { fontFamily: F.medium, fontSize: 13.5, color: '#FFFFFF', textAlign: 'center' },
-  emptyBox: { backgroundColor: C.mist, padding: 18, borderRadius: 16, alignItems: 'center' },
+  emptyBox: { paddingVertical: 24, alignItems: 'center' },
   emptyTxt: { fontFamily: F.medium, fontSize: 14, color: C.ink2 },
-  remCard: { backgroundColor: C.mist, padding: 14, borderRadius: 16 },
+  remRow: { paddingVertical: 13 },
+  remRowDiv: { borderTopWidth: 1, borderTopColor: C.border },
   remTitle: { fontFamily: F.semi, fontSize: 14.5, color: C.ink },
   remSub: { fontFamily: F.regular, fontSize: 12.5, color: C.ink2, marginTop: 2 },
 });
