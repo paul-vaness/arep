@@ -39,6 +39,9 @@ jobs:
       - name: Prebuild Android project (Expo CNG)
         run: npx expo prebuild --platform android --non-interactive
 
+      - name: Avoid foojay Gradle plugin portal dependency
+        run: sed -i '/foojay-resolver-convention/d' node_modules/@react-native/gradle-plugin/settings.gradle.kts
+
       - name: Build release APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
@@ -47,7 +50,7 @@ jobs:
         id: apk
         run: |
           APK_PATH=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          VERSION="${GITHUB_REF_NAME:-v1.2.0}"
+          VERSION="${GITHUB_REF_NAME:-v1.2.1}"
           OUT_NAME="eggy-${VERSION}.apk"
           cp "$APK_PATH" "$OUT_NAME"
           echo "file=$OUT_NAME" >> "$GITHUB_OUTPUT"
