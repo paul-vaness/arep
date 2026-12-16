@@ -1,0 +1,122 @@
+import React from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Path, Polygon } from 'react-native-svg';
+import type { MedalShape, MedalTier } from '../analytics/achievements';
+import { C, F } from '../theme';
+
+const FACE_ICON = require('../../assets/arep/face-icon.png');
+
+/**
+ * Aesthetic arep. wordlogo paired with our Duolingo-style close-up dog badge.
+ */
+export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boolean }> = ({
+  size = 24,
+  light = false,
+  showMark = true,
+}) => {
+  const markSize = Math.round(size * 1.18);
+  return (
+    <View style={styles.logoRow}>
+      {showMark && (
+        <View style={[styles.markWrap, { width: markSize, height: markSize, borderRadius: Math.round(markSize * 0.3) }]}>
+          <Image source={FACE_ICON} style={{ width: markSize, height: markSize }} resizeMode="cover" />
+        </View>
+      )}
+      <View style={styles.wordWrap}>
+        <Text style={[styles.logoText, { fontSize: size, lineHeight: Math.round(size * 1.1), color: light ? '#FFFFFF' : C.ink }]}>
+          arep
+        </Text>
+        <View
+          style={[
+            styles.logoDot,
+            {
+              width: Math.max(5.5, Math.round(size * 0.24)),
+              height: Math.max(5.5, Math.round(size * 0.24)),
+              borderRadius: 99,
+              marginBottom: Math.round(size * 0.14),
+              backgroundColor: light ? '#93C5FD' : C.accent,
+            },
+          ]}
+        />
+      </View>
+    </View>
+  );
+};
+
+// Cobalt, Obsidian, Amber-Gold, and Indigo achievement medal tiers (zero green!)
+const TIER_COLORS: Record<MedalTier, { outer: string; inner: string; accent: string }> = {
+  emerald: { outer: '#2563EB', inner: '#1D4ED8', accent: '#EAF1FF' },
+  obsidian: { outer: '#171C2C', inner: '#0D101B', accent: '#F59E0B' },
+  gold: { outer: '#F59E0B', inner: '#D97706', accent: '#FFFBEB' },
+  mint: { outer: '#4F46E5', inner: '#3730A3', accent: '#EEF2FF' },
+};
+
+/**
+ * Clean geometric vector achievement medal (zero emojis).
+ */
+export const BadgeMedal: React.FC<{
+  tier: MedalTier;
+  shape: MedalShape;
+  earned: boolean;
+  size?: number;
+}> = ({ tier, shape, earned, size = 44 }) => {
+  const pal = earned
+    ? TIER_COLORS[tier]
+    : { outer: '#D6DCE8', inner: '#E8EDF5', accent: '#FFFFFF' };
+
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48">
+      {shape === 'shield' && (
+        <>
+          <Path d="M24 5 L39 11 V24 C39 33.5 32.5 40 24 43 C15.5 40 9 33.5 9 24 V11 Z" fill={pal.outer} />
+          <Path d="M24 10 L34 14.2 V23.6 C34 30.2 29.6 34.9 24 37.2 C18.4 34.9 14 30.2 14 23.6 V14.2 Z" fill={pal.inner} />
+          <Path d="M19 24 L22.5 27.5 L30 19.5" fill="none" stroke={pal.accent} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      )}
+      {shape === 'ribbon' && (
+        <>
+          <Path d="M16 32 L12 43 L20 39 L24 43 L28 39 L36 43 L32 32 Z" fill={pal.inner} />
+          <Circle cx="24" cy="21" r="14" fill={pal.outer} />
+          <Circle cx="24" cy="21" r="9.5" fill={pal.inner} />
+          <Polygon points="24,14 26.2,18.8 31.4,19.4 27.5,22.9 28.6,28 24,25.4 19.4,28 20.5,22.9 16.6,19.4 21.8,18.8" fill={pal.accent} />
+        </>
+      )}
+      {shape === 'star' && (
+        <>
+          <Polygon points="24,4 29.8,15.8 42.8,17.7 33.4,26.8 35.6,39.8 24,33.7 12.4,39.8 14.6,26.8 5.2,17.7 18.2,15.8" fill={pal.outer} />
+          <Circle cx="24" cy="23.5" r="7.5" fill={pal.inner} />
+          <Circle cx="24" cy="23.5" r="3.2" fill={pal.accent} />
+        </>
+      )}
+      {shape === 'hex' && (
+        <>
+          <Polygon points="24,5 40,14.5 40,33.5 24,43 8,33.5 8,14.5" fill={pal.outer} />
+          <Polygon points="24,11 35,17.5 35,30.5 24,37 13,30.5 13,17.5" fill={pal.inner} />
+          <Path d="M19 24 H29 M24 19 V29" stroke={pal.accent} strokeWidth="2.8" strokeLinecap="round" />
+        </>
+      )}
+      {shape === 'target' && (
+        <>
+          <Circle cx="24" cy="24" r="17" fill={pal.outer} />
+          <Circle cx="24" cy="24" r="11" fill={pal.accent} />
+          <Circle cx="24" cy="24" r="6.5" fill={pal.inner} />
+          <Circle cx="24" cy="24" r="2.5" fill={pal.accent} />
+        </>
+      )}
+      {shape === 'chevron' && (
+        <>
+          <Path d="M24 6 L39 14 V31 L24 42 L9 31 V14 Z" fill={pal.outer} />
+          <Path d="M16 21 L24 15 L32 21 M16 29 L24 23 L32 29" fill="none" stroke={pal.accent} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      )}
+    </Svg>
+  );
+};
+
+const styles = StyleSheet.create({
+  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  markWrap: { overflow: 'hidden', backgroundColor: C.accent },
+  wordWrap: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  logoText: { fontFamily: F.bold, letterSpacing: -1 },
+  logoDot: {},
+});

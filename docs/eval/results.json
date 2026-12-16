@@ -1,0 +1,2065 @@
+{
+  "trainMs": 49.86,
+  "intentEval": {
+    "accuracy": 0.925,
+    "macroF1": 0.9247972896668548,
+    "correct": 111,
+    "total": 120,
+    "perClass": [
+      {
+        "label": "expense",
+        "support": 12,
+        "precision": 0.75,
+        "recall": 1,
+        "f1": 0.8571428571428571
+      },
+      {
+        "label": "income",
+        "support": 12,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      {
+        "label": "transfer",
+        "support": 12,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      {
+        "label": "lend",
+        "support": 12,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      {
+        "label": "borrow",
+        "support": 12,
+        "precision": 0.9230769230769231,
+        "recall": 1,
+        "f1": 0.9600000000000001
+      },
+      {
+        "label": "repay_debt",
+        "support": 12,
+        "precision": 0.8181818181818182,
+        "recall": 0.75,
+        "f1": 0.7826086956521738
+      },
+      {
+        "label": "collect_debt",
+        "support": 12,
+        "precision": 0.8181818181818182,
+        "recall": 0.75,
+        "f1": 0.7826086956521738
+      },
+      {
+        "label": "subscription",
+        "support": 12,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      {
+        "label": "question",
+        "support": 12,
+        "precision": 1,
+        "recall": 0.9166666666666666,
+        "f1": 0.9565217391304348
+      },
+      {
+        "label": "greeting",
+        "support": 12,
+        "precision": 1,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091
+      }
+    ],
+    "confusion": {
+      "expense": {
+        "expense": 12,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "income": {
+        "expense": 0,
+        "income": 12,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "transfer": {
+        "expense": 0,
+        "income": 0,
+        "transfer": 12,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "lend": {
+        "expense": 0,
+        "income": 0,
+        "transfer": 0,
+        "lend": 12,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "borrow": {
+        "expense": 0,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 12,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "repay_debt": {
+        "expense": 1,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 1,
+        "repay_debt": 9,
+        "collect_debt": 1,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "collect_debt": {
+        "expense": 1,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 2,
+        "collect_debt": 9,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "subscription": {
+        "expense": 0,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 12,
+        "question": 0,
+        "greeting": 0
+      },
+      "question": {
+        "expense": 0,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 1,
+        "subscription": 0,
+        "question": 11,
+        "greeting": 0
+      },
+      "greeting": {
+        "expense": 2,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 10
+      }
+    },
+    "errors": [
+      {
+        "text": "paid back my groupmate 700",
+        "expected": "repay_debt",
+        "predicted": "collect_debt"
+      },
+      {
+        "text": "returned the 600 i owe denise",
+        "expected": "repay_debt",
+        "predicted": "borrow"
+      },
+      {
+        "text": "home credit hulog 1650 bdo",
+        "expected": "repay_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "clark bayad na sa pamasahe 50",
+        "expected": "collect_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "patrick repaid 1200",
+        "expected": "collect_debt",
+        "predicted": "repay_debt"
+      },
+      {
+        "text": "yung pinsan ko nagbayad na 2k",
+        "expected": "collect_debt",
+        "predicted": "repay_debt"
+      },
+      {
+        "text": "sino pa hindi nagbayad ng utang sakin",
+        "expected": "question",
+        "predicted": "collect_debt"
+      },
+      {
+        "text": "salamuch",
+        "expected": "greeting",
+        "predicted": "expense"
+      },
+      {
+        "text": "heyy",
+        "expected": "greeting",
+        "predicted": "expense"
+      }
+    ]
+  },
+  "intentBase": {
+    "accuracy": 0.475,
+    "macroF1": 0.49732352941176466,
+    "correct": 57,
+    "total": 120,
+    "perClass": [
+      {
+        "label": "expense",
+        "support": 12,
+        "precision": 0.1746031746031746,
+        "recall": 0.9166666666666666,
+        "f1": 0.29333333333333333
+      },
+      {
+        "label": "income",
+        "support": 12,
+        "precision": 1,
+        "recall": 0.25,
+        "f1": 0.4
+      },
+      {
+        "label": "transfer",
+        "support": 12,
+        "precision": 1,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      {
+        "label": "lend",
+        "support": 12,
+        "precision": 1,
+        "recall": 0.4166666666666667,
+        "f1": 0.5882352941176471
+      },
+      {
+        "label": "borrow",
+        "support": 12,
+        "precision": 0.5,
+        "recall": 0.3333333333333333,
+        "f1": 0.4
+      },
+      {
+        "label": "repay_debt",
+        "support": 12,
+        "precision": 0.6666666666666666,
+        "recall": 0.16666666666666666,
+        "f1": 0.26666666666666666
+      },
+      {
+        "label": "collect_debt",
+        "support": 12,
+        "precision": 0.6666666666666666,
+        "recall": 0.16666666666666666,
+        "f1": 0.26666666666666666
+      },
+      {
+        "label": "subscription",
+        "support": 12,
+        "precision": 0.9166666666666666,
+        "recall": 0.9166666666666666,
+        "f1": 0.9166666666666666
+      },
+      {
+        "label": "question",
+        "support": 12,
+        "precision": 0.7692307692307693,
+        "recall": 0.8333333333333334,
+        "f1": 0.8
+      },
+      {
+        "label": "greeting",
+        "support": 12,
+        "precision": 0.75,
+        "recall": 0.25,
+        "f1": 0.375
+      }
+    ],
+    "confusion": {
+      "expense": {
+        "expense": 11,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 1,
+        "greeting": 0
+      },
+      "income": {
+        "expense": 8,
+        "income": 3,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 1,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "transfer": {
+        "expense": 6,
+        "income": 0,
+        "transfer": 6,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "lend": {
+        "expense": 3,
+        "income": 0,
+        "transfer": 0,
+        "lend": 5,
+        "borrow": 4,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "borrow": {
+        "expense": 8,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 4,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "repay_debt": {
+        "expense": 9,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 2,
+        "collect_debt": 0,
+        "subscription": 1,
+        "question": 0,
+        "greeting": 0
+      },
+      "collect_debt": {
+        "expense": 9,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 1,
+        "collect_debt": 2,
+        "subscription": 0,
+        "question": 0,
+        "greeting": 0
+      },
+      "subscription": {
+        "expense": 0,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 11,
+        "question": 1,
+        "greeting": 0
+      },
+      "question": {
+        "expense": 1,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 10,
+        "greeting": 1
+      },
+      "greeting": {
+        "expense": 8,
+        "income": 0,
+        "transfer": 0,
+        "lend": 0,
+        "borrow": 0,
+        "repay_debt": 0,
+        "collect_debt": 0,
+        "subscription": 0,
+        "question": 1,
+        "greeting": 3
+      }
+    },
+    "errors": [
+      {
+        "text": "uber eats? no grab car papuntang mall 260",
+        "expected": "expense",
+        "predicted": "question"
+      },
+      {
+        "text": "nagbayad sakin yung client ko 2200 for the poster",
+        "expected": "income",
+        "predicted": "collect_debt"
+      },
+      {
+        "text": "scholarship grant 7000",
+        "expected": "income",
+        "predicted": "expense"
+      },
+      {
+        "text": "tita sent me 800 thru maya for my bday",
+        "expected": "income",
+        "predicted": "expense"
+      },
+      {
+        "text": "kinita sa pagbebenta ng cookies 1350",
+        "expected": "income",
+        "predicted": "expense"
+      },
+      {
+        "text": "paycheck 14500 unionbank",
+        "expected": "income",
+        "predicted": "expense"
+      },
+      {
+        "text": "won 2k sa quiz bee",
+        "expected": "income",
+        "predicted": "expense"
+      },
+      {
+        "text": "money from dad 3000",
+        "expected": "income",
+        "predicted": "expense"
+      },
+      {
+        "text": "got my stipend 4500 landbank",
+        "expected": "income",
+        "predicted": "expense"
+      },
+      {
+        "text": "part time pay 3200 cash",
+        "expected": "income",
+        "predicted": "expense"
+      },
+      {
+        "text": "nilipat ko 1000 sa seabank ko",
+        "expected": "transfer",
+        "predicted": "expense"
+      },
+      {
+        "text": "moved my ipon 2500 from gcash to gotyme",
+        "expected": "transfer",
+        "predicted": "expense"
+      },
+      {
+        "text": "landbank to gcash 1200 instapay",
+        "expected": "transfer",
+        "predicted": "expense"
+      },
+      {
+        "text": "kumuha ng pera sa atm 500 bpi",
+        "expected": "transfer",
+        "predicted": "expense"
+      },
+      {
+        "text": "deposit 3k to my metrobank savings",
+        "expected": "transfer",
+        "predicted": "expense"
+      },
+      {
+        "text": "gcash to bpi 900",
+        "expected": "transfer",
+        "predicted": "expense"
+      },
+      {
+        "text": "umutang sakin si nathan 250 gcash",
+        "expected": "lend",
+        "predicted": "borrow"
+      },
+      {
+        "text": "denise borrowed 600 from me",
+        "expected": "lend",
+        "predicted": "borrow"
+      },
+      {
+        "text": "inabonohan ko si clark sa pamasahe 50",
+        "expected": "lend",
+        "predicted": "expense"
+      },
+      {
+        "text": "hiniram ni bianca 150 sakin kanina",
+        "expected": "lend",
+        "predicted": "borrow"
+      },
+      {
+        "text": "gave patrick a loan of 1200",
+        "expected": "lend",
+        "predicted": "expense"
+      },
+      {
+        "text": "may utang sakin si ethan 900",
+        "expected": "lend",
+        "predicted": "expense"
+      },
+      {
+        "text": "nangutang sakin yung pinsan ko 2k",
+        "expected": "lend",
+        "predicted": "borrow"
+      },
+      {
+        "text": "utang ko kay nathan 250",
+        "expected": "borrow",
+        "predicted": "expense"
+      },
+      {
+        "text": "spaylater 6 months 4200 para sa phone case at earbuds",
+        "expected": "borrow",
+        "predicted": "expense"
+      },
+      {
+        "text": "billease 3 gives 2700 tablet",
+        "expected": "borrow",
+        "predicted": "expense"
+      },
+      {
+        "text": "atome 1200 sneakers",
+        "expected": "borrow",
+        "predicted": "expense"
+      },
+      {
+        "text": "nag gloan ako 7000",
+        "expected": "borrow",
+        "predicted": "expense"
+      },
+      {
+        "text": "i owe denise 600",
+        "expected": "borrow",
+        "predicted": "expense"
+      },
+      {
+        "text": "home credit 10000 for laptop 12 months",
+        "expected": "borrow",
+        "predicted": "expense"
+      },
+      {
+        "text": "pinalista ko muna sa tindahan 70",
+        "expected": "borrow",
+        "predicted": "expense"
+      },
+      {
+        "text": "paid back my groupmate 700",
+        "expected": "repay_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "bayad utang kay nathan 250 gcash",
+        "expected": "repay_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "nagbayad ako kay tito ramon ng utang 5000",
+        "expected": "repay_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "spaylater due 700 paid",
+        "expected": "repay_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "hulog sa billease 900 maya",
+        "expected": "repay_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "atome due 400",
+        "expected": "repay_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "gloan monthly payment 1300",
+        "expected": "repay_debt",
+        "predicted": "subscription"
+      },
+      {
+        "text": "returned the 600 i owe denise",
+        "expected": "repay_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "sinauli ko na kay chloe yung 400",
+        "expected": "repay_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "home credit hulog 1650 bdo",
+        "expected": "repay_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "binayaran na ako ni andrea 350",
+        "expected": "collect_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "nathan nagbayad na ng utang 250",
+        "expected": "collect_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "tito ramon paid back his 5000",
+        "expected": "collect_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "chloe returned the 400 she owed",
+        "expected": "collect_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "nagbayad na si denise sakin 600",
+        "expected": "collect_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "clark bayad na sa pamasahe 50",
+        "expected": "collect_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "sinauli ni bianca 150",
+        "expected": "collect_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "patrick repaid 1200",
+        "expected": "collect_debt",
+        "predicted": "repay_debt"
+      },
+      {
+        "text": "nasingil ko na si ethan 900",
+        "expected": "collect_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "yung pinsan ko nagbayad na 2k",
+        "expected": "collect_debt",
+        "predicted": "expense"
+      },
+      {
+        "text": "tiktok premium? no, viu 99 weekly",
+        "expected": "subscription",
+        "predicted": "question"
+      },
+      {
+        "text": "kumusta budget ko ngayong linggo?",
+        "expected": "question",
+        "predicted": "greeting"
+      },
+      {
+        "text": "saan ako pinaka malaki gumastos kahapon",
+        "expected": "question",
+        "predicted": "expense"
+      },
+      {
+        "text": "hellooo pip",
+        "expected": "greeting",
+        "predicted": "expense"
+      },
+      {
+        "text": "gandang umaga pip",
+        "expected": "greeting",
+        "predicted": "expense"
+      },
+      {
+        "text": "salamuch",
+        "expected": "greeting",
+        "predicted": "expense"
+      },
+      {
+        "text": "heyy",
+        "expected": "greeting",
+        "predicted": "expense"
+      },
+      {
+        "text": "ano ginagawa mo pip",
+        "expected": "greeting",
+        "predicted": "expense"
+      },
+      {
+        "text": "what are you",
+        "expected": "greeting",
+        "predicted": "question"
+      },
+      {
+        "text": "paano ka gumagana",
+        "expected": "greeting",
+        "predicted": "expense"
+      },
+      {
+        "text": "nyt pip",
+        "expected": "greeting",
+        "predicted": "expense"
+      },
+      {
+        "text": "thank u",
+        "expected": "greeting",
+        "predicted": "expense"
+      }
+    ]
+  },
+  "catEval": {
+    "accuracy": 0.937984496124031,
+    "macroF1": 0.9362134416055985,
+    "correct": 121,
+    "total": 129,
+    "perClass": [
+      {
+        "label": "Food",
+        "support": 8,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      {
+        "label": "Transport",
+        "support": 8,
+        "precision": 0.875,
+        "recall": 0.875,
+        "f1": 0.875
+      },
+      {
+        "label": "Groceries",
+        "support": 8,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      {
+        "label": "Bills",
+        "support": 8,
+        "precision": 0.8888888888888888,
+        "recall": 1,
+        "f1": 0.9411764705882353
+      },
+      {
+        "label": "Shopping",
+        "support": 8,
+        "precision": 0.875,
+        "recall": 0.875,
+        "f1": 0.875
+      },
+      {
+        "label": "Subscriptions",
+        "support": 8,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      {
+        "label": "Load & Data",
+        "support": 8,
+        "precision": 0.8888888888888888,
+        "recall": 1,
+        "f1": 0.9411764705882353
+      },
+      {
+        "label": "Health",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.875,
+        "f1": 0.9333333333333333
+      },
+      {
+        "label": "Education",
+        "support": 8,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      {
+        "label": "Entertainment",
+        "support": 8,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      {
+        "label": "Personal Care",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.875,
+        "f1": 0.9333333333333333
+      },
+      {
+        "label": "Gifts & Family",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.875,
+        "f1": 0.9333333333333333
+      },
+      {
+        "label": "Others",
+        "support": 8,
+        "precision": 0.7777777777777778,
+        "recall": 0.875,
+        "f1": 0.823529411764706
+      },
+      {
+        "label": "Allowance",
+        "support": 5,
+        "precision": 0.8333333333333334,
+        "recall": 1,
+        "f1": 0.9090909090909091
+      },
+      {
+        "label": "Salary",
+        "support": 5,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1
+      },
+      {
+        "label": "Freelance",
+        "support": 5,
+        "precision": 1,
+        "recall": 0.8,
+        "f1": 0.888888888888889
+      },
+      {
+        "label": "Gifts Received",
+        "support": 5,
+        "precision": 0.8333333333333334,
+        "recall": 1,
+        "f1": 0.9090909090909091
+      },
+      {
+        "label": "Other Income",
+        "support": 5,
+        "precision": 1,
+        "recall": 0.8,
+        "f1": 0.888888888888889
+      }
+    ],
+    "confusion": {
+      "Food": {
+        "Food": 8,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Transport": {
+        "Food": 0,
+        "Transport": 7,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 1,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Groceries": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 8,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Bills": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 8,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Shopping": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 7,
+        "Subscriptions": 0,
+        "Load & Data": 1,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Subscriptions": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 8,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Load & Data": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 8,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Health": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 1,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 7,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Education": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 8,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Entertainment": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 8,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Personal Care": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 1,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 7,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Gifts & Family": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 7,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 1,
+        "Other Income": 0
+      },
+      "Others": {
+        "Food": 0,
+        "Transport": 1,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 7,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Allowance": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 5,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Salary": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 5,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Freelance": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 1,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 4,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Gifts Received": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 5,
+        "Other Income": 0
+      },
+      "Other Income": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 0,
+        "Allowance": 1,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 4
+      }
+    },
+    "errors": [
+      {
+        "text": "parking fee",
+        "expected": "Transport",
+        "predicted": "Others"
+      },
+      {
+        "text": "shopee 11.11",
+        "expected": "Shopping",
+        "predicted": "Load & Data"
+      },
+      {
+        "text": "hospital bill",
+        "expected": "Health",
+        "predicted": "Bills"
+      },
+      {
+        "text": "laundry ng damit",
+        "expected": "Personal Care",
+        "predicted": "Shopping"
+      },
+      {
+        "text": "regalo sa birthday ni kapatid",
+        "expected": "Gifts & Family",
+        "predicted": "Gifts Received"
+      },
+      {
+        "text": "nawala sa jeep",
+        "expected": "Others",
+        "predicted": "Transport"
+      },
+      {
+        "text": "tutoring session fee",
+        "expected": "Freelance",
+        "predicted": "Others"
+      },
+      {
+        "text": "scholarship allowance",
+        "expected": "Other Income",
+        "predicted": "Allowance"
+      }
+    ]
+  },
+  "catBase": {
+    "accuracy": 0.6434108527131783,
+    "macroF1": 0.7103498353498354,
+    "correct": 83,
+    "total": 129,
+    "perClass": [
+      {
+        "label": "Food",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.75,
+        "f1": 0.8571428571428571
+      },
+      {
+        "label": "Transport",
+        "support": 8,
+        "precision": 0.8571428571428571,
+        "recall": 0.75,
+        "f1": 0.7999999999999999
+      },
+      {
+        "label": "Groceries",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.625,
+        "f1": 0.7692307692307693
+      },
+      {
+        "label": "Bills",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.75,
+        "f1": 0.8571428571428571
+      },
+      {
+        "label": "Shopping",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.75,
+        "f1": 0.8571428571428571
+      },
+      {
+        "label": "Subscriptions",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.625,
+        "f1": 0.7692307692307693
+      },
+      {
+        "label": "Load & Data",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.875,
+        "f1": 0.9333333333333333
+      },
+      {
+        "label": "Health",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      {
+        "label": "Education",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      {
+        "label": "Entertainment",
+        "support": 8,
+        "precision": 1,
+        "recall": 0.375,
+        "f1": 0.5454545454545454
+      },
+      {
+        "label": "Personal Care",
+        "support": 8,
+        "precision": 0.8571428571428571,
+        "recall": 0.75,
+        "f1": 0.7999999999999999
+      },
+      {
+        "label": "Gifts & Family",
+        "support": 8,
+        "precision": 0.6666666666666666,
+        "recall": 0.5,
+        "f1": 0.5714285714285715
+      },
+      {
+        "label": "Others",
+        "support": 8,
+        "precision": 0.14583333333333334,
+        "recall": 0.875,
+        "f1": 0.25000000000000006
+      },
+      {
+        "label": "Allowance",
+        "support": 5,
+        "precision": 0.8,
+        "recall": 0.8,
+        "f1": 0.8000000000000002
+      },
+      {
+        "label": "Salary",
+        "support": 5,
+        "precision": 1,
+        "recall": 0.6,
+        "f1": 0.7499999999999999
+      },
+      {
+        "label": "Freelance",
+        "support": 5,
+        "precision": 1,
+        "recall": 0.4,
+        "f1": 0.5714285714285715
+      },
+      {
+        "label": "Gifts Received",
+        "support": 5,
+        "precision": 1,
+        "recall": 0.6,
+        "f1": 0.7499999999999999
+      },
+      {
+        "label": "Other Income",
+        "support": 5,
+        "precision": 1,
+        "recall": 0.4,
+        "f1": 0.5714285714285715
+      }
+    ],
+    "confusion": {
+      "Food": {
+        "Food": 6,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 2,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Transport": {
+        "Food": 0,
+        "Transport": 6,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 2,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Groceries": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 5,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 3,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Bills": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 6,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 2,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Shopping": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 6,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 2,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Subscriptions": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 5,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 3,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Load & Data": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 7,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 1,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Health": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 4,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 1,
+        "Gifts & Family": 0,
+        "Others": 3,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Education": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 4,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 4,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Entertainment": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 3,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 5,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Personal Care": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 6,
+        "Gifts & Family": 0,
+        "Others": 2,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Gifts & Family": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 4,
+        "Others": 4,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Others": {
+        "Food": 0,
+        "Transport": 1,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 7,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Allowance": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 1,
+        "Others": 0,
+        "Allowance": 4,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Salary": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 2,
+        "Allowance": 0,
+        "Salary": 3,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Freelance": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 3,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 2,
+        "Gifts Received": 0,
+        "Other Income": 0
+      },
+      "Gifts Received": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 1,
+        "Others": 1,
+        "Allowance": 0,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 3,
+        "Other Income": 0
+      },
+      "Other Income": {
+        "Food": 0,
+        "Transport": 0,
+        "Groceries": 0,
+        "Bills": 0,
+        "Shopping": 0,
+        "Subscriptions": 0,
+        "Load & Data": 0,
+        "Health": 0,
+        "Education": 0,
+        "Entertainment": 0,
+        "Personal Care": 0,
+        "Gifts & Family": 0,
+        "Others": 2,
+        "Allowance": 1,
+        "Salary": 0,
+        "Freelance": 0,
+        "Gifts Received": 0,
+        "Other Income": 2
+      }
+    },
+    "errors": [
+      {
+        "text": "chowking siopao",
+        "expected": "Food",
+        "predicted": "Others"
+      },
+      {
+        "text": "mang inasal paa",
+        "expected": "Food",
+        "predicted": "Others"
+      },
+      {
+        "text": "beep card",
+        "expected": "Transport",
+        "predicted": "Others"
+      },
+      {
+        "text": "petron",
+        "expected": "Transport",
+        "predicted": "Others"
+      },
+      {
+        "text": "bigas at itlog",
+        "expected": "Groceries",
+        "predicted": "Others"
+      },
+      {
+        "text": "alfamart noodles",
+        "expected": "Groceries",
+        "predicted": "Others"
+      },
+      {
+        "text": "sabon at detergent",
+        "expected": "Groceries",
+        "predicted": "Others"
+      },
+      {
+        "text": "upa sa dorm",
+        "expected": "Bills",
+        "predicted": "Others"
+      },
+      {
+        "text": "globe at home bill",
+        "expected": "Bills",
+        "predicted": "Others"
+      },
+      {
+        "text": "penshoppe pants",
+        "expected": "Shopping",
+        "predicted": "Others"
+      },
+      {
+        "text": "nike sapatos",
+        "expected": "Shopping",
+        "predicted": "Others"
+      },
+      {
+        "text": "yt premium monthly",
+        "expected": "Subscriptions",
+        "predicted": "Others"
+      },
+      {
+        "text": "crunchyroll premium",
+        "expected": "Subscriptions",
+        "predicted": "Others"
+      },
+      {
+        "text": "google one storage",
+        "expected": "Subscriptions",
+        "predicted": "Others"
+      },
+      {
+        "text": "tm promo",
+        "expected": "Load & Data",
+        "predicted": "Others"
+      },
+      {
+        "text": "gamot sa lagnat",
+        "expected": "Health",
+        "predicted": "Others"
+      },
+      {
+        "text": "neozep at vitamin c",
+        "expected": "Health",
+        "predicted": "Others"
+      },
+      {
+        "text": "hospital bill",
+        "expected": "Health",
+        "predicted": "Others"
+      },
+      {
+        "text": "watsons gamot",
+        "expected": "Health",
+        "predicted": "Personal Care"
+      },
+      {
+        "text": "xerox handouts",
+        "expected": "Education",
+        "predicted": "Others"
+      },
+      {
+        "text": "yellow pad at ballpen",
+        "expected": "Education",
+        "predicted": "Others"
+      },
+      {
+        "text": "lab fee chem",
+        "expected": "Education",
+        "predicted": "Others"
+      },
+      {
+        "text": "libro sa major",
+        "expected": "Education",
+        "predicted": "Others"
+      },
+      {
+        "text": "sine with barkada",
+        "expected": "Entertainment",
+        "predicted": "Others"
+      },
+      {
+        "text": "genshin welkin",
+        "expected": "Entertainment",
+        "predicted": "Others"
+      },
+      {
+        "text": "timezone games",
+        "expected": "Entertainment",
+        "predicted": "Others"
+      },
+      {
+        "text": "videoke night",
+        "expected": "Entertainment",
+        "predicted": "Others"
+      },
+      {
+        "text": "valorant vp",
+        "expected": "Entertainment",
+        "predicted": "Others"
+      },
+      {
+        "text": "facial wash at toothpaste",
+        "expected": "Personal Care",
+        "predicted": "Others"
+      },
+      {
+        "text": "deodorant at lotion",
+        "expected": "Personal Care",
+        "predicted": "Others"
+      },
+      {
+        "text": "pasalubong for family",
+        "expected": "Gifts & Family",
+        "predicted": "Others"
+      },
+      {
+        "text": "church donation",
+        "expected": "Gifts & Family",
+        "predicted": "Others"
+      },
+      {
+        "text": "wedding regalo",
+        "expected": "Gifts & Family",
+        "predicted": "Others"
+      },
+      {
+        "text": "offering sa simbahan",
+        "expected": "Gifts & Family",
+        "predicted": "Others"
+      },
+      {
+        "text": "nawala sa jeep",
+        "expected": "Others",
+        "predicted": "Transport"
+      },
+      {
+        "text": "padala ng parents",
+        "expected": "Allowance",
+        "predicted": "Gifts & Family"
+      },
+      {
+        "text": "13th month bonus",
+        "expected": "Salary",
+        "predicted": "Others"
+      },
+      {
+        "text": "ojt pay",
+        "expected": "Salary",
+        "predicted": "Others"
+      },
+      {
+        "text": "tutoring session fee",
+        "expected": "Freelance",
+        "predicted": "Others"
+      },
+      {
+        "text": "raket sa editing",
+        "expected": "Freelance",
+        "predicted": "Others"
+      },
+      {
+        "text": "fiverr gig",
+        "expected": "Freelance",
+        "predicted": "Others"
+      },
+      {
+        "text": "ampao sa new year",
+        "expected": "Gifts Received",
+        "predicted": "Others"
+      },
+      {
+        "text": "birthday pera from lolo",
+        "expected": "Gifts Received",
+        "predicted": "Gifts & Family"
+      },
+      {
+        "text": "scholarship allowance",
+        "expected": "Other Income",
+        "predicted": "Allowance"
+      },
+      {
+        "text": "benta ng lumang phone",
+        "expected": "Other Income",
+        "predicted": "Others"
+      },
+      {
+        "text": "raffle prize",
+        "expected": "Other Income",
+        "predicted": "Others"
+      }
+    ]
+  },
+  "learningCurve": [
+    {
+      "corrections": 0,
+      "accuracy": 0.3,
+      "correct": 6,
+      "total": 20
+    },
+    {
+      "corrections": 5,
+      "accuracy": 0.45,
+      "correct": 9,
+      "total": 20
+    },
+    {
+      "corrections": 10,
+      "accuracy": 0.6,
+      "correct": 12,
+      "total": 20
+    },
+    {
+      "corrections": 15,
+      "accuracy": 0.65,
+      "correct": 13,
+      "total": 20
+    },
+    {
+      "corrections": 20,
+      "accuracy": 0.8,
+      "correct": 16,
+      "total": 20
+    }
+  ]
+}

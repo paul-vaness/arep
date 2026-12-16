@@ -1,0 +1,82 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & run NLP/Fuzzy tests
+        run: |
+          npx tsc --noEmit
+          npm run test:nlp
+
+      - name: Prebuild Android project (Expo CNG)
+        run: npx expo prebuild --platform android --non-interactive
+
+      - name: Build release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Locate & rename APK
+        id: apk
+        run: |
+          APK_PATH=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          VERSION="${GITHUB_REF_NAME:-v1.0.0}"
+          OUT_NAME="arep-${VERSION}.apk"
+          cp "$APK_PATH" "$OUT_NAME"
+          echo "file=$OUT_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ls -lh "$OUT_NAME"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: arep-android-apk
+          path: ${{ steps.apk.outputs.file }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Arep ${{ steps.apk.outputs.version }}
+          generate_release_notes: true
+          body: |
+            ## arep. — Intelligent Money Companion (${{ steps.apk.outputs.version }})
+
+            Final Project for **CSELEC1 — Intelligent Systems** (submitted to **Prof. Alain Anuevo**).
+
+            ### Download & Install
+            Download `${{ steps.apk.outputs.file }}` below on your Android phone and tap to install (enable *Install unknown apps* if prompted).
+
+            ### Credits
+            - **Lead Developer:** Paul Vaness Ramos
+            - **Documentation:** Ishee Margareth Esteleydes
+            - **Testers:** John Errol Siervo, Angelo Ballan, Mark Anthony Gomez
+            - **Quality Assurance:** Ayessa Digno, Rica Mae Bautista
+          files: ${{ steps.apk.outputs.file }}
