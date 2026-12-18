@@ -14,15 +14,21 @@ import {
 import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { computeHealthInputs, evaluateMoneyHealth } from './src/ai/fuzzy/moneyHealth';
 import { computeHabits, computeWrapped, getReminders, getSmartObservations } from './src/analytics/insights';
+import { AppLockScreen } from './src/components/AppLockScreen';
+import { AppLockSheet } from './src/components/AppLockSheet';
 import { ArepIcon, type ArepIconName } from './src/components/ArepIcons';
+import { BackupRestoreSheet } from './src/components/BackupRestoreSheet';
 import { BankPickerModal } from './src/components/BankPickerModal';
 import { BrainSheet } from './src/components/BrainSheet';
 import { BudgetLimitsList } from './src/components/DeckPanes';
 import { EggyCustomizerSheet } from './src/components/EggyCustomizerSheet';
+import { MonthlyReportSheet } from './src/components/MonthlyReportSheet';
+import { RecurringSheet } from './src/components/RecurringSheet';
+import { UndoDeleteBar } from './src/components/UndoDeleteBar';
 import { CreditsSheet, TermsSheet } from './src/components/LegalSheets';
 import { OnboardingFlow } from './src/components/OnboardingFlow';
 import { QuickLogSheet } from './src/components/QuickLogSheet';
@@ -42,6 +48,8 @@ import { WalletsScreen } from './src/screens/WalletsScreen';
 import { usePipStore } from './src/store/usePipStore';
 import { C, F } from './src/theme';
 import type { Transaction, Wallet } from './src/types';
+import { loadLockConfig, type LockConfig } from './src/utils/appLock';
+import { syncReminderNotifications } from './src/utils/remindersNotify';
 
 type MainTab = 'home' | 'wallets' | 'activity' | 'profile';
 
@@ -122,6 +130,8 @@ function EggyShell() {
     budgets,
     goals,
     profile,
+    notificationsEnabled,
+    processDueRecurring,
     triggerFeedback,
   } = usePipStore();
 
@@ -150,6 +160,13 @@ function EggyShell() {
   const [termsOpen, setTermsOpen] = useState(false);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [recurringOpen, setRecurringOpen] = useState(false);
+  const [lockSheetOpen, setLockSheetOpen] = useState(false);
+  const [lockConfig, setLockConfig] = useState<LockConfig | null>(null);
+  const [locked, setLocked] = useState(false);
+  const lockConfigRef = useRef<LockConfig | null>(null);
 
   // Crisp, quick fade on tab changes (keeps the UI feeling instant)
   const tabOpacity = useRef(new Animated.Value(1)).current;
@@ -192,6 +209,51 @@ function EggyShell() {
     [transactions, subscriptions, loans, wallets, now],
   );
 
+  // App lock: load preference, lock on launch, re-lock when backgrounded
+  useEffect(() => {
+    let active = true;
+    loadLockConfig().then((cfg) => {
+      if (!active) return;
+      lockConfigRef.current = cfg;
+      setLockConfig(cfg);
+      setLocked(cfg.enabled);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    lockConfigRef.current = lockConfig;
+  }, [lockConfig]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'background') {
+        if (lockConfigRef.current?.enabled) setLocked(true);
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Auto-post due recurring rules once hydrated
+  useEffect(() => {
+    if (!hydrated) return;
+    const posted = processDueRecurring(new Date());
+    if (posted > 0) {
+      triggerFeedback({
+        title: `${posted} recurring ${posted === 1 ? 'entry' : 'entries'} posted`,
+        subtitle: 'Check Activity for the new transactions',
+        kind: 'success',
+      });
+    }
+  }, [hydrated, processDueRecurring, triggerFeedback]);
+
+  // Keep local reminder notifications in sync with current due items
+  useEffect(() => {
+    syncReminderNotifications(reminders, notificationsEnabled).catch(() => {});
+  }, [reminders, notificationsEnabled]);
+
   const openTell = (mode: TellPipInitialMode = 'chat', seed = '') => {
     setTellMode(mode);
     setTellSeed(seed);
@@ -221,6 +283,27 @@ function EggyShell() {
   const handleToastBridge = (msg: string) => {
     triggerFeedback({ title: msg, kind: 'info' });
   };
+
+  if (!lockConfig) {
+    return (
+      <View style={styles.outerShell}>
+        <View style={styles.centeredFrame}>
+          <StatusBar style="dark" />
+        </View>
+      </View>
+    );
+  }
+
+  if (lockConfig.enabled && locked) {
+    return (
+      <View style={styles.outerShell}>
+        <View style={styles.centeredFrame}>
+          <StatusBar style="dark" />
+          <AppLockScreen config={lockConfig} onUnlocked={() => setLocked(false)} />
+        </View>
+      </View>
+    );
+  }
 
   // Multi-step guided onboarding before entering main app
   if (hydrated && !onboarded) {
@@ -254,6 +337,7 @@ function EggyShell() {
                   observations={observations}
                   onActionAsk={() => openTell('chat')}
                   onActionLog={() => openQuickLog('expense')}
+                  onActionIncome={() => openQuickLog('income')}
                   onActionTransfer={() => setQuickTransferOpen(true)}
                   onActionAddWallet={openAddWallet}
                   onCustomizePet={() => setPetOpen(true)}
@@ -276,6 +360,8 @@ function EggyShell() {
                 <ActivityScreen
                   onSelectTx={setSelectedTx}
                   onQuickAdd={() => openQuickLog('expense')}
+                  onQuickAddIncome={() => openQuickLog('income')}
+                  onOpenReport={() => setReportOpen(true)}
                 />
               )}
               {tab === 'profile' && (
@@ -380,6 +466,10 @@ function EggyShell() {
         onPreviewWrapped={() => setWrappedOpen(true)}
         onOpenCredits={() => setCreditsOpen(true)}
         onOpenTerms={() => setTermsOpen(true)}
+        onOpenBackup={() => setBackupOpen(true)}
+        onOpenReport={() => setReportOpen(true)}
+        onOpenRecurring={() => setRecurringOpen(true)}
+        onOpenAppLock={() => setLockSheetOpen(true)}
       />
 
       <BrainSheet
@@ -394,6 +484,23 @@ function EggyShell() {
         onToast={handleToastBridge}
       />
 
+      <BackupRestoreSheet visible={backupOpen} onClose={() => setBackupOpen(false)} />
+      <MonthlyReportSheet visible={reportOpen} onClose={() => setReportOpen(false)} />
+      <RecurringSheet visible={recurringOpen} onClose={() => setRecurringOpen(false)} />
+      <AppLockSheet
+        visible={lockSheetOpen}
+        onClose={() => setLockSheetOpen(false)}
+        onConfigSaved={(cfg) => {
+          lockConfigRef.current = cfg;
+          setLockConfig(cfg);
+          if (!cfg.enabled) setLocked(false);
+        }}
+        onLockNow={() => {
+          setLockSheetOpen(false);
+          setLocked(true);
+        }}
+      />
+      <UndoDeleteBar />
       <CreditsSheet visible={creditsOpen} onClose={() => setCreditsOpen(false)} />
       <TermsSheet visible={termsOpen} onClose={() => setTermsOpen(false)} />
       <TxDetailSheet tx={selectedTx} onClose={() => setSelectedTx(null)} />

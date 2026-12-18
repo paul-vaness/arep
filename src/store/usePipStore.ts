@@ -9,13 +9,16 @@ import type {
   Budget,
   Category,
   Correction,
+  EggyBackupData,
   EggyPetConfig,
   ExpenseCategory,
   FeedbackToast,
   Goal,
+  GoalContribution,
   HighlightKey,
   Loan,
   Personality,
+  RecurringRule,
   Subscription,
   Transaction,
   UserProfile,
@@ -42,6 +45,12 @@ export interface PipState {
   hydrated: boolean;
   feedback: FeedbackToast | null;
   mascotPulse: number;
+  lastDeleted: {
+    tx: Transaction;
+    contribution?: GoalContribution;
+    goalBefore?: Goal;
+    goalAfterSaved?: number;
+  } | null;
 
   // Persisted domain state
   wallets: Wallet[];
@@ -51,11 +60,14 @@ export interface PipState {
   bills: Bill[];
   budgets: Budget[];
   goals: Goal[];
+  goalContributions: GoalContribution[];
+  recurringRules: RecurringRule[];
   corrections: Correction[];
   personality: Personality;
   profile: UserProfile;
   onboarded: boolean;
   inspectMode: boolean;
+  notificationsEnabled: boolean;
 
   // Achievement & companion telemetry (persisted)
   petCount: number;
@@ -67,6 +79,7 @@ export interface PipState {
 
   // Lifecycle & feedback
   setHydrated: (v: boolean) => void;
+  setNotificationsEnabled: (v: boolean) => void;
   setPersonality: (p: Personality) => void;
   setInspectMode: (v: boolean) => void;
   triggerFeedback: (payload: Omit<FeedbackToast, 'id'>) => void;
@@ -109,6 +122,9 @@ export interface PipState {
     note?: string,
   ) => Transaction | null;
   deleteTransaction: (id: string) => void;
+  undoDeleteTransaction: () => void;
+  clearLastDeleted: () => void;
+  updateTransaction: (txId: string, patch: Partial<Omit<Transaction, 'id' | 'kind'>>) => void;
   updateTransactionCategory: (txId: string, category: Category) => void;
   /** Alias for updateTransactionCategory */
   correctTransactionCategory: (txId: string, category: Category) => void;
@@ -136,7 +152,20 @@ export interface PipState {
   // Goals
   addGoal: (g: Omit<Goal, 'id'>) => Goal;
   contributeGoal: (goalId: string, amount: number, walletId?: string) => void;
+  withdrawGoal: (goalId: string, amount: number, walletId?: string) => void;
   deleteGoal: (goalId: string) => void;
+
+  // Recurring transactions
+  addRecurringRule: (rule: Omit<RecurringRule, 'id' | 'createdAt'>) => RecurringRule;
+  toggleRecurringRule: (id: string) => void;
+  deleteRecurringRule: (id: string) => void;
+  postRecurringRule: (id: string, now?: Date) => Transaction | null;
+  skipRecurringRule: (id: string) => void;
+  processDueRecurring: (now?: Date) => number;
+
+  // Backup / restore
+  buildBackup: () => EggyBackupData;
+  importBackup: (data: EggyBackupData) => void;
 }
 
 let feedbackSeq = 0;
@@ -166,7 +195,7 @@ function normalizeWallet(w: Omit<Wallet, 'id'>, id: string): Wallet {
 
 function applyTxToWallets(
   wallets: Wallet[],
-  tx: Pick<Transaction, 'kind' | 'amount' | 'walletId' | 'toWalletId'>,
+  tx: Pick<Transaction, 'kind' | 'amount' | 'walletId' | 'toWalletId' | 'goalId' | 'goalFlow'>,
   dir: 1 | -1,
 ): Wallet[] {
   return wallets.map((w) => {
@@ -177,11 +206,32 @@ function applyTxToWallets(
       return { ...w, balance: round2(w.balance + dir * tx.amount) };
     }
     if (tx.kind === 'transfer') {
+      if (tx.goalId && !tx.toWalletId) {
+        if (w.id === tx.walletId) {
+          const delta = tx.goalFlow === 'withdraw' ? dir * tx.amount : -dir * tx.amount;
+          return { ...w, balance: round2(w.balance + delta) };
+        }
+        return w;
+      }
       if (w.id === tx.walletId) return { ...w, balance: round2(w.balance - dir * tx.amount) };
       if (w.id === tx.toWalletId) return { ...w, balance: round2(w.balance + dir * tx.amount) };
     }
     return w;
   });
+}
+
+function sortTransactions(list: Transaction[]): Transaction[] {
+  return [...list].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+function advanceRecurringDue(nextDue: string, frequency: RecurringRule['frequency'], now: Date): string {
+  let next = addCycle(nextDue, frequency);
+  let guard = 0;
+  while (new Date(next).getTime() <= now.getTime() && guard < 500) {
+    next = addCycle(next, frequency);
+    guard += 1;
+  }
+  return next;
 }
 
 function normalizeProfile(patch: Partial<UserProfile>, base: UserProfile = EMPTY_PROFILE): UserProfile {
@@ -250,12 +300,14 @@ export const usePipStore = create<PipState>()(
         hydrated: false,
         feedback: null,
         mascotPulse: 0,
+        lastDeleted: null,
 
         // Clean empty defaults
         ...initialEmpty,
         profile: normalizeProfile(initialEmpty.profile),
         personality: 'chill',
         inspectMode: false,
+        notificationsEnabled: false,
         petCount: 0,
         customizedPet: false,
         smsCount: 0,
@@ -266,6 +318,7 @@ export const usePipStore = create<PipState>()(
         setHydrated: (v) => set({ hydrated: v }),
         setPersonality: (personality) => set({ personality }),
         setInspectMode: (inspectMode) => set({ inspectMode }),
+        setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
 
         triggerFeedback: (payload) => {
           feedbackSeq += 1;
@@ -314,9 +367,12 @@ export const usePipStore = create<PipState>()(
             bills: [],
             budgets: [],
             goals: [],
+            goalContributions: [],
+            recurringRules: [],
             corrections: [],
             profile: nextProfile,
             onboarded: true,
+            lastDeleted: null,
             petCount: 0,
             customizedPet: false,
             smsCount: 0,
@@ -347,6 +403,10 @@ export const usePipStore = create<PipState>()(
             profile: normalizeProfile(fresh.profile),
             personality: 'chill',
             inspectMode: false,
+            notificationsEnabled: false,
+            lastDeleted: null,
+            goalContributions: [],
+            recurringRules: [],
             petCount: 0,
             customizedPet: false,
             smsCount: 0,
@@ -511,9 +571,126 @@ export const usePipStore = create<PipState>()(
           set((s) => {
             const target = s.transactions.find((t) => t.id === id);
             if (!target) return s;
+            const contribution = target.goalId
+              ? s.goalContributions.find((c) => c.txId === target.id)
+              : undefined;
+            let goals = s.goals;
+            const goalBefore = target.goalId
+              ? s.goals.find((g) => g.id === target.goalId)
+              : undefined;
+            let goalAfterSaved: number | undefined;
+            if (target.goalId) {
+              goals = s.goals.map((g) => {
+                if (g.id !== target.goalId) return g;
+                const delta = target.goalFlow === 'withdraw' ? target.amount : -target.amount;
+                const nextSaved = round2(Math.max(0, g.saved + delta));
+                goalAfterSaved = nextSaved;
+                return { ...g, saved: nextSaved };
+              });
+            }
             return {
               transactions: s.transactions.filter((t) => t.id !== id),
               wallets: applyTxToWallets(s.wallets, target, -1),
+              goals,
+              goalContributions: contribution
+                ? s.goalContributions.filter((c) => c !== contribution)
+                : s.goalContributions,
+              lastDeleted: { tx: target, contribution, goalBefore, goalAfterSaved },
+            };
+          }),
+
+        undoDeleteTransaction: () =>
+          set((s) => {
+            const last = s.lastDeleted;
+            if (!last) return s;
+            const { tx, contribution } = last;
+            const exists = s.transactions.some((t) => t.id === tx.id);
+            let goals = s.goals;
+            if (tx.goalId) {
+              goals = s.goals.map((g) => {
+                if (g.id !== tx.goalId) return g;
+                if (
+                  last.goalBefore &&
+                  last.goalAfterSaved !== undefined &&
+                  Math.abs(g.saved - last.goalAfterSaved) < 0.005
+                ) {
+                  return { ...g, saved: last.goalBefore.saved };
+                }
+                const delta = tx.goalFlow === 'withdraw' ? -tx.amount : tx.amount;
+                return { ...g, saved: round2(Math.max(0, g.saved + delta)) };
+              });
+            }
+            return {
+              transactions: exists ? s.transactions : sortTransactions([tx, ...s.transactions]),
+              wallets: exists ? s.wallets : applyTxToWallets(s.wallets, tx, 1),
+              goals,
+              goalContributions:
+                contribution && !s.goalContributions.some((c) => c.id === contribution.id)
+                  ? [contribution, ...s.goalContributions]
+                  : s.goalContributions,
+              lastDeleted: null,
+              mascotPulse: s.mascotPulse + 1,
+            };
+          }),
+
+        clearLastDeleted: () => set({ lastDeleted: null }),
+
+        updateTransaction: (txId, patch) =>
+          set((s) => {
+            const old = s.transactions.find((t) => t.id === txId);
+            if (!old) return s;
+            const amount =
+              patch.amount !== undefined ? round2(Math.abs(Number(patch.amount) || 0)) : old.amount;
+            if (!Number.isFinite(amount) || amount <= 0) return s;
+            const merged: Transaction = {
+              ...old,
+              ...patch,
+              id: old.id,
+              kind: old.kind,
+              amount,
+              walletId:
+                patch.walletId !== undefined
+                  ? patch.walletId || old.walletId
+                  : old.walletId,
+              category:
+                old.kind === 'transfer'
+                  ? 'Transfer'
+                  : ((patch.category ?? old.category) as Category),
+              merchant:
+                patch.merchant !== undefined ? patch.merchant.trim() || undefined : old.merchant,
+              note: patch.note !== undefined ? patch.note.trim() || undefined : old.note,
+            };
+            if (merged.kind === 'transfer' && !merged.goalId) {
+              if (!merged.walletId || !merged.toWalletId || merged.walletId === merged.toWalletId) {
+                return s;
+              }
+            }
+            const wallets = applyTxToWallets(
+              applyTxToWallets(s.wallets, old, -1),
+              merged,
+              1,
+            );
+            let goals = s.goals;
+            let goalContributions = s.goalContributions;
+            if (old.goalId && merged.goalId && old.goalId === merged.goalId && merged.amount !== old.amount) {
+              const delta = round2(merged.amount - old.amount);
+              goals = s.goals.map((g) => {
+                if (g.id !== merged.goalId) return g;
+                const nextSaved = g.saved + (merged.goalFlow === 'withdraw' ? -delta : delta);
+                return { ...g, saved: round2(Math.max(0, nextSaved)) };
+              });
+              goalContributions = s.goalContributions.map((c) =>
+                c.txId === old.id ? { ...c, amount: merged.amount } : c,
+              );
+            }
+            return {
+              wallets,
+              goals,
+              goalContributions,
+              transactions: sortTransactions(
+                s.transactions.map((t) => (t.id === txId ? merged : t)),
+              ),
+              mascotPulse: s.mascotPulse + 1,
             };
           }),
 
@@ -756,21 +933,99 @@ export const usePipStore = create<PipState>()(
             const goal = s.goals.find((g) => g.id === goalId);
             if (!goal || amount <= 0) return s;
             const cleanAmt = round2(amount);
+            if (cleanAmt <= 0) return s;
             const nextSaved = round2(goal.saved + cleanAmt);
             const pct = goal.target > 0 ? Math.min(100, Math.round((nextSaved / goal.target) * 100)) : 100;
-            const wallets = walletId
-              ? s.wallets.map((w) => (w.id === walletId ? { ...w, balance: round2(w.balance - cleanAmt) } : w))
-              : s.wallets;
+            const wid = walletId && s.wallets.some((w) => w.id === walletId) ? walletId : undefined;
+            const nowIso = new Date().toISOString();
+            let tx: Transaction | undefined;
+            if (wid) {
+              tx = {
+                id: uid('tx'),
+                kind: 'transfer',
+                amount: cleanAmt,
+                category: 'Transfer',
+                merchant: `Goal · ${goal.name}`,
+                note: `Saved toward ${goal.name}`,
+                walletId: wid,
+                date: nowIso,
+                source: 'manual',
+                goalId: goal.id,
+                goalFlow: 'contribute',
+              };
+            }
+            const contribution: GoalContribution = {
+              id: uid('gc'),
+              goalId: goal.id,
+              amount: cleanAmt,
+              kind: 'contribute',
+              walletId: wid,
+              date: nowIso,
+              ...(tx ? { txId: tx.id } : {}),
+            };
             feedbackSeq += 1;
             return {
               goals: s.goals.map((g) => (g.id === goalId ? { ...g, saved: nextSaved } : g)),
-              wallets,
+              goalContributions: [contribution, ...s.goalContributions],
+              transactions: tx ? sortTransactions([tx, ...s.transactions]) : s.transactions,
+              wallets: tx ? applyTxToWallets(s.wallets, tx, 1) : s.wallets,
               mascotPulse: s.mascotPulse + 1,
               feedback: {
                 id: Date.now() * 1000 + (feedbackSeq % 1000),
                 title: `Added ${peso(cleanAmt)}`,
                 subtitle: `${goal.name} · ${pct}% funded`,
                 kind: 'success',
+              },
+            };
+          }),
+
+        withdrawGoal: (goalId, amount, walletId) =>
+          set((s) => {
+            const goal = s.goals.find((g) => g.id === goalId);
+            if (!goal || amount <= 0 || goal.saved <= 0) return s;
+            const cleanAmt = round2(Math.min(goal.saved, amount));
+            if (cleanAmt <= 0) return s;
+            const nextSaved = round2(Math.max(0, goal.saved - cleanAmt));
+            const pct = goal.target > 0 ? Math.min(100, Math.round((nextSaved / goal.target) * 100)) : 0;
+            const wid = walletId && s.wallets.some((w) => w.id === walletId) ? walletId : undefined;
+            const nowIso = new Date().toISOString();
+            let tx: Transaction | undefined;
+            if (wid) {
+              tx = {
+                id: uid('tx'),
+                kind: 'transfer',
+                amount: cleanAmt,
+                category: 'Transfer',
+                merchant: `From goal · ${goal.name}`,
+                note: `Withdrawn from ${goal.name}`,
+                walletId: wid,
+                date: nowIso,
+                source: 'manual',
+                goalId: goal.id,
+                goalFlow: 'withdraw',
+              };
+            }
+            const contribution: GoalContribution = {
+              id: uid('gc'),
+              goalId: goal.id,
+              amount: cleanAmt,
+              kind: 'withdraw',
+              walletId: wid,
+              date: nowIso,
+              ...(tx ? { txId: tx.id } : {}),
+            };
+            feedbackSeq += 1;
+            return {
+              goals: s.goals.map((g) => (g.id === goalId ? { ...g, saved: nextSaved } : g)),
+              goalContributions: [contribution, ...s.goalContributions],
+              transactions: tx ? sortTransactions([tx, ...s.transactions]) : s.transactions,
+              wallets: tx ? applyTxToWallets(s.wallets, tx, 1) : s.wallets,
+              mascotPulse: s.mascotPulse + 1,
+              feedback: {
+                id: Date.now() * 1000 + (feedbackSeq % 1000),
+                title: `Withdrew ${peso(cleanAmt)}`,
+                subtitle: `${goal.name} · ${pct}% funded`,
+                kind: 'info',
               },
             };
           }),
@@ -782,6 +1037,7 @@ export const usePipStore = create<PipState>()(
             feedbackSeq += 1;
             return {
               goals: s.goals.filter((g) => g.id !== goalId),
+              goalContributions: s.goalContributions.filter((c) => c.goalId !== goalId),
               feedback: {
                 id: Date.now() * 1000 + (feedbackSeq % 1000),
                 title: 'Goal removed',
@@ -790,6 +1046,190 @@ export const usePipStore = create<PipState>()(
               },
             };
           }),
+
+        // Recurring transactions
+        addRecurringRule: (rule) => {
+          const now = new Date();
+          const amount = round2(Math.abs(Number(rule.amount) || 0));
+          const nextDue =
+            rule.nextDue && !Number.isNaN(new Date(rule.nextDue).getTime())
+              ? new Date(rule.nextDue).toISOString()
+              : now.toISOString();
+          const created: RecurringRule = {
+            ...rule,
+            id: uid('rec'),
+            name: (rule.name || '').trim() || 'Recurring',
+            amount,
+            nextDue,
+            note: rule.note?.trim() || undefined,
+            createdAt: now.toISOString(),
+          };
+          set((s) => ({
+            recurringRules: [created, ...s.recurringRules],
+            mascotPulse: s.mascotPulse + 1,
+          }));
+          return created;
+        },
+
+        toggleRecurringRule: (id) =>
+          set((s) => ({
+            recurringRules: s.recurringRules.map((r) =>
+              r.id === id ? { ...r, active: !r.active } : r,
+            ),
+          })),
+
+        deleteRecurringRule: (id) =>
+          set((s) => ({ recurringRules: s.recurringRules.filter((r) => r.id !== id) })),
+
+        postRecurringRule: (id, nowArg) => {
+          const state = get();
+          const rule = state.recurringRules.find((r) => r.id === id);
+          if (!rule) return null;
+          const now = nowArg ?? new Date();
+          const wid = rule.walletId || state.wallets[0]?.id || '';
+          const tx: Transaction = {
+            id: uid('tx'),
+            kind: rule.kind,
+            amount: round2(Math.abs(rule.amount)),
+            category: rule.category,
+            merchant: rule.name,
+            note: rule.note || `Recurring · ${rule.frequency}`,
+            walletId: wid,
+            date: now.toISOString(),
+            source: 'recurring',
+          };
+          set((s) => ({
+            transactions: sortTransactions([tx, ...s.transactions]),
+            wallets: wid ? applyTxToWallets(s.wallets, tx, 1) : s.wallets,
+            recurringRules: s.recurringRules.map((r) =>
+              r.id === id
+                ? { ...r, nextDue: advanceRecurringDue(r.nextDue, r.frequency, now), lastPosted: now.toISOString() }
+                : r,
+            ),
+            mascotPulse: s.mascotPulse + 1,
+          }));
+          return tx;
+        },
+
+        skipRecurringRule: (id) =>
+          set((s) => {
+            const now = new Date();
+            return {
+              recurringRules: s.recurringRules.map((r) =>
+                r.id === id ? { ...r, nextDue: advanceRecurringDue(r.nextDue, r.frequency, now) } : r,
+              ),
+            };
+          }),
+
+        processDueRecurring: (nowArg) => {
+          const now = nowArg ?? new Date();
+          const nowMs = now.getTime();
+          let postedCount = 0;
+          set((s) => {
+            let wallets = s.wallets;
+            let transactions = s.transactions;
+            let rules = s.recurringRules;
+            let changed = false;
+            for (const rule of s.recurringRules) {
+              if (!rule.active || !rule.autoPost) continue;
+              if (new Date(rule.nextDue).getTime() > nowMs) continue;
+              const wid = rule.walletId || s.wallets[0]?.id || '';
+              if (!wid) continue;
+              const tx: Transaction = {
+                id: uid('tx'),
+                kind: rule.kind,
+                amount: round2(Math.abs(rule.amount)),
+                category: rule.category,
+                merchant: rule.name,
+                note: rule.note || `Recurring · ${rule.frequency}`,
+                walletId: wid,
+                date: now.toISOString(),
+                source: 'recurring',
+              };
+              wallets = applyTxToWallets(wallets, tx, 1);
+              transactions = sortTransactions([tx, ...transactions]);
+              rules = rules.map((r) =>
+                r.id === rule.id
+                  ? { ...r, nextDue: advanceRecurringDue(r.nextDue, r.frequency, now), lastPosted: now.toISOString() }
+                  : r,
+              );
+              postedCount += 1;
+              changed = true;
+            }
+            if (!changed) return s;
+            return {
+              wallets,
+              transactions,
+              recurringRules: rules,
+              mascotPulse: s.mascotPulse + postedCount,
+            };
+          });
+          return postedCount;
+        },
+
+        // Backup / restore
+        buildBackup: () => {
+          const s = get();
+          return {
+            wallets: s.wallets,
+            transactions: s.transactions,
+            loans: s.loans,
+            subscriptions: s.subscriptions,
+            bills: s.bills,
+            budgets: s.budgets,
+            goals: s.goals,
+            goalContributions: s.goalContributions,
+            recurringRules: s.recurringRules,
+            corrections: s.corrections,
+            personality: s.personality,
+            profile: s.profile,
+            onboarded: s.onboarded,
+            petCount: s.petCount,
+            customizedPet: s.customizedPet,
+            smsCount: s.smsCount,
+            transferCount: s.transferCount,
+            billPaidCount: s.billPaidCount,
+            loanSettledCount: s.loanSettledCount,
+          };
+        },
+
+        importBackup: (data) => {
+          brain.loadCorrections(data.corrections ?? []);
+          feedbackSeq += 1;
+          set((s) => ({
+            wallets: Array.isArray(data.wallets) ? data.wallets : [],
+            transactions: Array.isArray(data.transactions)
+              ? sortTransactions(data.transactions)
+              : [],
+            loans: Array.isArray(data.loans) ? data.loans : [],
+            subscriptions: Array.isArray(data.subscriptions) ? data.subscriptions : [],
+            bills: Array.isArray(data.bills) ? data.bills : [],
+            budgets: Array.isArray(data.budgets) ? data.budgets : [],
+            goals: Array.isArray(data.goals) ? data.goals : [],
+            goalContributions: Array.isArray(data.goalContributions)
+              ? data.goalContributions
+              : [],
+            recurringRules: Array.isArray(data.recurringRules) ? data.recurringRules : [],
+            corrections: Array.isArray(data.corrections) ? data.corrections : [],
+            personality: data.personality ?? 'chill',
+            profile: normalizeProfile(data.profile ?? {}),
+            onboarded: Boolean(data.onboarded),
+            petCount: Number(data.petCount) || 0,
+            customizedPet: Boolean(data.customizedPet),
+            smsCount: Number(data.smsCount) || 0,
+            transferCount: Number(data.transferCount) || 0,
+            billPaidCount: Number(data.billPaidCount) || 0,
+            loanSettledCount: Number(data.loanSettledCount) || 0,
+            lastDeleted: null,
+            mascotPulse: s.mascotPulse + 1,
+            feedback: {
+              id: Date.now() * 1000 + (feedbackSeq % 1000),
+              title: 'Backup restored',
+              subtitle: `${Array.isArray(data.transactions) ? data.transactions.length : 0} entries recovered`,
+              kind: 'success',
+            },
+          }));
+        },
       };
     },
     {
@@ -803,11 +1243,14 @@ export const usePipStore = create<PipState>()(
         bills: s.bills,
         budgets: s.budgets,
         goals: s.goals,
+        goalContributions: s.goalContributions,
+        recurringRules: s.recurringRules,
         corrections: s.corrections,
         personality: s.personality,
         profile: s.profile,
         onboarded: s.onboarded,
         inspectMode: s.inspectMode,
+        notificationsEnabled: s.notificationsEnabled,
         petCount: s.petCount,
         customizedPet: s.customizedPet,
         smsCount: s.smsCount,

@@ -54,10 +54,13 @@ export interface Transaction {
   toWalletId?: string; // for transfers
   person?: string;
   date: string; // ISO string
-  source: 'manual' | 'nlp' | 'sms' | 'seed';
+  source: 'manual' | 'nlp' | 'sms' | 'seed' | 'recurring';
   refNo?: string;
   rawText?: string;
   loanId?: string;
+  /** Goal savings transfer metadata */
+  goalId?: string;
+  goalFlow?: 'contribute' | 'withdraw';
 }
 
 export interface Loan {
@@ -109,6 +112,32 @@ export interface Goal {
   target: number;
   saved: number;
   deadline?: string;
+}
+
+export interface GoalContribution {
+  id: string;
+  goalId: string;
+  amount: number;
+  kind: 'contribute' | 'withdraw';
+  walletId?: string;
+  date: string;
+  txId?: string;
+}
+
+export interface RecurringRule {
+  id: string;
+  name: string;
+  kind: 'expense' | 'income';
+  amount: number;
+  category: Category;
+  walletId: string;
+  frequency: Cycle;
+  nextDue: string;
+  note?: string;
+  active: boolean;
+  autoPost: boolean;
+  lastPosted?: string;
+  createdAt: string;
 }
 
 export interface Correction {
@@ -178,4 +207,26 @@ export interface FeedbackToast {
   title: string;
   subtitle?: string;
   kind?: 'success' | 'info' | 'warning';
+}
+
+export interface EggyBackupData {
+  wallets: Wallet[];
+  transactions: Transaction[];
+  loans: Loan[];
+  subscriptions: Subscription[];
+  bills: Bill[];
+  budgets: Budget[];
+  goals: Goal[];
+  goalContributions: GoalContribution[];
+  recurringRules: RecurringRule[];
+  corrections: Correction[];
+  personality: Personality;
+  profile: UserProfile;
+  onboarded: boolean;
+  petCount: number;
+  customizedPet: boolean;
+  smsCount: number;
+  transferCount: number;
+  billPaidCount: number;
+  loanSettledCount: number;
 }

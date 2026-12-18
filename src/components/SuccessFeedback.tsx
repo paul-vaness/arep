@@ -184,7 +184,30 @@ export function SuccessFeedback(): React.JSX.Element | null {
             />
             <Animated.View style={[styles.badge, { backgroundColor: accent, transform: [{ scale: badgeScale }] }]}>
               <Svg width={18} height={18} viewBox="0 0 24 24">
-                {displayed.kind === 'warning' ? (
+                {Platform.OS === 'web' ? (
+                  displayed.kind === 'warning' ? (
+                    <Path
+                      d="M12 7 V13 M12 17 H12.01"
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeWidth={2.6}
+                      strokeLinecap="round"
+                      strokeDasharray={CHECK_PATH_LEN}
+                      strokeDashoffset={0}
+                    />
+                  ) : (
+                    <Path
+                      d="M6.4 12.6 L10.3 16.5 L17.8 8.4"
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeWidth={2.7}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray={CHECK_PATH_LEN}
+                      strokeDashoffset={0}
+                    />
+                  )
+                ) : displayed.kind === 'warning' ? (
                   <AnimatedPath
                     d="M12 7 V13 M12 17 H12.01"
                     fill="none"

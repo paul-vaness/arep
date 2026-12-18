@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Svg, {
@@ -38,7 +39,7 @@ import { Sheet } from '../components/Sheet';
 import { usePipStore } from '../store/usePipStore';
 import { C, F, TABULAR } from '../theme';
 import type { AvatarId, EggyPetConfig, Goal, ProfileCardTheme } from '../types';
-import { compactPeso, peso } from '../utils/format';
+import { compactPeso, dayLabel, peso } from '../utils/format';
 
 const webNoOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null;
 const USE_NATIVE_FLIP = Platform.OS !== 'web';
@@ -211,7 +212,7 @@ function formatKaomojiSignature(pet?: Partial<EggyPetConfig> | null): string {
 
 const CardChipMark: React.FC<{ theme: VirtualCardThemeSpec }> = ({ theme }) => (
   <View style={styles.chipRow}>
-    <Svg width={34} height={24} viewBox="0 0 38 27">
+    <Svg width={30} height={21} viewBox="0 0 38 27">
       <Defs>
         <SvgLinearGradient id="eggyChipGrad" x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor={theme.chipLight} />
@@ -238,31 +239,6 @@ const CardChipMark: React.FC<{ theme: VirtualCardThemeSpec }> = ({ theme }) => (
       <Line x1={25} y1={17.5} x2={36.4} y2={17.5} stroke={theme.chipDark} strokeWidth={0.9} strokeOpacity={0.6} />
       <Rect x={2.4} y={2.4} width={33.2} height={7} rx={3} fill="rgba(255, 255, 255, 0.22)" />
     </Svg>
-    <Svg width={16} height={19} viewBox="0 0 17 20">
-      <Path
-        d="M3 6.8 C4.8 8.6 4.8 11.4 3 13.2"
-        fill="none"
-        stroke={theme.chipEdge}
-        strokeWidth={1.4}
-        strokeLinecap="round"
-        strokeOpacity={0.62}
-      />
-      <Path
-        d="M6.8 4.4 C9.9 7.5 9.9 12.5 6.8 15.6"
-        fill="none"
-        stroke={theme.chipEdge}
-        strokeWidth={1.4}
-        strokeLinecap="round"
-        strokeOpacity={0.82}
-      />
-      <Path
-        d="M10.6 2 C15 6.4 15 13.6 10.6 18"
-        fill="none"
-        stroke={theme.chipEdge}
-        strokeWidth={1.4}
-        strokeLinecap="round"
-      />
-    </Svg>
   </View>
 );
 
@@ -272,42 +248,22 @@ const CardGuilloche: React.FC<{ color: string; accent: string }> = ({ color, acc
     style={StyleSheet.absoluteFill}
     width="100%"
     height="100%"
-    viewBox="0 0 360 240"
+    viewBox="0 0 360 250"
     preserveAspectRatio="none"
   >
-    <G fill="none" stroke={color} strokeWidth={0.9}>
-      <Path d="M -60 214 C 60 132 150 268 420 44" opacity={0.55} />
-      <Path d="M -60 226 C 60 144 150 280 420 56" opacity={0.42} />
-      <Path d="M -60 238 C 60 156 150 292 420 68" opacity={0.3} />
-      <Path d="M -60 202 C 60 120 150 256 420 32" opacity={0.3} />
-      <Path d="M 240 -40 C 268 40 318 76 420 66" opacity={0.4} />
-      <Path d="M 252 -40 C 280 52 330 88 420 78" opacity={0.26} />
+    <G fill="none" stroke={color}>
+      <Circle cx={326} cy={26} r={132} strokeWidth={1} opacity={0.55} />
+      <Circle cx={326} cy={26} r={96} strokeWidth={0.9} opacity={0.38} />
+      <Circle cx={326} cy={26} r={60} strokeWidth={0.8} opacity={0.24} />
     </G>
-    <G fill="none" stroke={accent} strokeWidth={0.8} opacity={0.14}>
-      <Circle cx={322} cy={214} r={82} />
-      <Circle cx={322} cy={214} r={64} />
-      <Circle cx={322} cy={214} r={46} />
-      <Circle cx={322} cy={214} r={28} />
-    </G>
-  </Svg>
-);
-
-const CardHologram: React.FC<{ colors: readonly [string, string, string, string] }> = ({ colors }) => (
-  <View style={styles.holoPatch} pointerEvents="none">
-    <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-    <Svg width="100%" height="100%" viewBox="0 0 38 28" style={StyleSheet.absoluteFill}>
-      <G fill="none" stroke="rgba(255, 255, 255, 0.9)" strokeWidth={1}>
-        <Ellipse cx={19} cy={14} rx={9.5} ry={12} />
-        <Path d="M 10 14 H 28 M 13 8.5 H 25 M 13 19.5 H 25" strokeOpacity={0.65} />
-      </G>
-    </Svg>
-    <LinearGradient
-      colors={['rgba(255, 255, 255, 0.55)', 'rgba(255, 255, 255, 0)']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={StyleSheet.absoluteFill}
+    <Path
+      d="M -20 232 C 92 190 194 262 380 184"
+      fill="none"
+      stroke={accent}
+      strokeWidth={1}
+      opacity={0.12}
     />
-  </View>
+  </Svg>
 );
 
 interface Props {
@@ -345,6 +301,8 @@ export const ProfileScreen: React.FC<Props> = ({
     togglePinnedBadge,
     addGoal,
     contributeGoal,
+    withdrawGoal,
+    goalContributions,
     deleteGoal,
     triggerFeedback,
   } = usePipStore();
@@ -379,6 +337,7 @@ export const ProfileScreen: React.FC<Props> = ({
   const [gInitial, setGInitial] = useState('');
 
   const [fundGoal, setFundGoal] = useState<Goal | null>(null);
+  const [fundMode, setFundMode] = useState<'contribute' | 'withdraw'>('contribute');
   const [fundAmt, setFundAmt] = useState('');
   const [fundWalletId, setFundWalletId] = useState<string>('');
   const [confirmGoalId, setConfirmGoalId] = useState<string | null>(null);
@@ -497,7 +456,7 @@ export const ProfileScreen: React.FC<Props> = ({
     if (ignoreCardFlipRef.current) return;
     const next = !isFlipped;
     setIsFlipped(next);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     Animated.spring(flipAnim, {
       toValue: next ? 1 : 0,
       friction: 9,
@@ -508,7 +467,7 @@ export const ProfileScreen: React.FC<Props> = ({
 
   const flipFront = () => {
     setIsFlipped(false);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     Animated.spring(flipAnim, {
       toValue: 0,
       friction: 9,
@@ -762,18 +721,60 @@ export const ProfileScreen: React.FC<Props> = ({
     setNewGoalOpen(false);
   };
 
+  const openGoalFund = (g: Goal, mode: 'contribute' | 'withdraw') => {
+    Haptics.selectionAsync().catch(() => {});
+    setConfirmGoalId(null);
+    setFundGoal(g);
+    setFundMode(mode);
+    setFundAmt('');
+    setFundWalletId(wallets[0]?.id ?? '');
+  };
+
   const handleContributeGoal = () => {
     if (!fundGoal) return;
     const amt = parseFloat(fundAmt.replace(/,/g, ''));
     if (!Number.isFinite(amt) || amt <= 0) {
-      triggerFeedback({ title: 'Enter an amount to add', kind: 'warning' });
+      triggerFeedback({
+        title: fundMode === 'withdraw' ? 'Enter an amount to withdraw' : 'Enter an amount to add',
+        kind: 'warning',
+      });
       return;
     }
-    contributeGoal(fundGoal.id, amt, fundWalletId || undefined);
+    if (fundMode === 'withdraw') {
+      if (amt > fundGoal.saved) {
+        triggerFeedback({
+          title: 'Not enough saved',
+          subtitle: `${peso(fundGoal.saved)} available in ${fundGoal.name}`,
+          kind: 'warning',
+        });
+        return;
+      }
+      withdrawGoal(fundGoal.id, amt, fundWalletId || undefined);
+    } else {
+      contributeGoal(fundGoal.id, amt, fundWalletId || undefined);
+    }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     setFundAmt('');
     setFundGoal(null);
   };
+
+  const fundHistory = useMemo(
+    () => (fundGoal ? goalContributions.filter((c) => c.goalId === fundGoal.id).slice(0, 8) : []),
+    [fundGoal, goalContributions],
+  );
+
+  const fundAmount = parseFloat(fundAmt.replace(/,/g, '')) || 0;
+  const fundOverSaved = fundMode === 'withdraw' && !!fundGoal && fundAmount > fundGoal.saved;
+  const fundCanSubmit = fundAmount > 0 && !fundOverSaved;
+  const fundPresets = useMemo(() => {
+    if (fundMode === 'withdraw' && fundGoal) {
+      const max = fundGoal.saved;
+      return Array.from(new Set([100, 500, 1000, max].filter((a) => a > 0 && a <= max))).sort(
+        (a, b) => a - b,
+      );
+    }
+    return CONTRIBUTE_PRESETS;
+  }, [fundMode, fundGoal]);
 
   const activeTheme = CARD_THEMES[profile.cardTheme || 'obsidian'] ?? CARD_THEMES.obsidian;
   const displayName = profile.name?.trim() || 'Your Profile';
@@ -795,7 +796,7 @@ export const ProfileScreen: React.FC<Props> = ({
   const lensContent = useMemo(() => {
     if (cardLens === 'month') {
       return {
-        eyebrow: 'SPENT THIS MONTH',
+        eyebrow: 'Spent this month',
         value: peso(monthStats.spent),
         caption: `In ${peso(monthStats.received)} · ${monthStats.count} ${monthStats.count === 1 ? 'entry' : 'entries'} this month`,
       };
@@ -803,13 +804,13 @@ export const ProfileScreen: React.FC<Props> = ({
     if (cardLens === 'budget') {
       if (effectiveMonthlyBudget <= 0 || monthlyLeft === null) {
         return {
-          eyebrow: 'MONTHLY BUDGET',
+          eyebrow: 'Monthly budget',
           value: 'Not set',
-          caption: 'Tap "Set monthly budget" to track your daily pace',
+          caption: 'Set a budget in Edit profile to track your pace',
         };
       }
       return {
-        eyebrow: monthlyLeft < 0 ? 'OVER BUDGET' : 'BUDGET REMAINING',
+        eyebrow: monthlyLeft < 0 ? 'Over budget' : 'Budget left',
         value: `${monthlyLeft < 0 ? '-' : ''}${peso(Math.abs(monthlyLeft))}`,
         caption:
           monthlyLeft < 0
@@ -818,13 +819,21 @@ export const ProfileScreen: React.FC<Props> = ({
       };
     }
     return {
-      eyebrow: 'NET BALANCE',
+      eyebrow: 'Total balance',
       value: peso(netBalance),
       caption: displayBio,
     };
   }, [cardLens, monthStats, effectiveMonthlyBudget, monthlyLeft, dailySafePace, netBalance, displayBio]);
 
-  const budgetBarColor = budgetPct >= 100 ? '#F87171' : budgetPct >= 80 ? '#F59E0B' : activeTheme.accent;
+  const { width: windowWidth } = useWindowDimensions();
+  const cardWidth = Math.min(Math.max(windowWidth - 40, 260), 420);
+  const cardFit = Math.min(1, Math.max(0.84, cardWidth / 350));
+  const cardHeight = Math.max(236, Math.min(286, Math.round(cardWidth / 1.4)));
+  const cardPadH = Math.max(14, Math.round(18 * cardFit));
+  const cardPadV = Math.max(12, Math.round(14 * cardFit));
+  const cardValueFont = Math.max(27, Math.round(34 * cardFit));
+  const cardNameFont = Math.max(16, Math.round(19 * cardFit));
+  const cardWordmarkFont = Math.max(14, Math.round(16 * cardFit));
 
   return (
     <View style={styles.root}>
@@ -862,19 +871,20 @@ export const ProfileScreen: React.FC<Props> = ({
               styles.virtualCard,
               styles.cardFaceFront,
               {
+                height: cardHeight,
                 backgroundColor: activeTheme.bg,
                 borderColor: activeTheme.border,
                 zIndex: isFlipped ? 1 : 2,
                 opacity: frontOpacity,
                 transform: [{ perspective: 1100 }, { rotateY: frontRotateY }, { scale: cardScale }],
                 ...(Platform.OS === 'web'
-                  ? ({ boxShadow: `0 22px 48px ${activeTheme.shadow}` } as any)
+                  ? ({ boxShadow: `0 18px 40px ${activeTheme.shadow}` } as any)
                   : {
                       shadowColor: activeTheme.shadow,
-                      shadowOffset: { width: 0, height: 14 },
-                      shadowOpacity: 0.5,
-                      shadowRadius: 24,
-                      elevation: 10,
+                      shadowOffset: { width: 0, height: 12 },
+                      shadowOpacity: 0.45,
+                      shadowRadius: 22,
+                      elevation: 9,
                     }),
               },
             ]}
@@ -913,20 +923,13 @@ export const ProfileScreen: React.FC<Props> = ({
               end={{ x: 0, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
-            <LinearGradient
-              colors={[activeTheme.accent, 'rgba(255, 255, 255, 0)'] as const}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.cardTopAccent}
-            />
             <View pointerEvents="none" style={[styles.cardBevel, { borderColor: activeTheme.edgeLight }]} />
 
             <Pressable
               onPress={toggleCardFlip}
-              style={styles.cardInner}
+              style={[styles.cardInner, { paddingHorizontal: cardPadH, paddingVertical: cardPadV }]}
               accessibilityLabel="Flip virtual profile card"
             >
-              {/* Top Row: Photo/Eggy Avatar + Name/Handle + eggy. wordmark & EMV chip */}
               <View style={styles.cardTopRow}>
                 <View style={styles.cardIdLeft}>
                   <View
@@ -943,7 +946,7 @@ export const ProfileScreen: React.FC<Props> = ({
                         accessibilityLabel="Profile photo"
                       />
                     ) : (
-                      <EggyAvatar pet={profile.pet} bgId={profile.avatarId || 'shiba'} size={44} />
+                      <EggyAvatar pet={profile.pet} bgId={profile.avatarId || 'shiba'} size={42} />
                     )}
                   </View>
 
@@ -953,9 +956,8 @@ export const ProfileScreen: React.FC<Props> = ({
                         styles.cardDisplayName,
                         {
                           color: activeTheme.ink,
-                          textShadowColor: activeTheme.embossShadow,
-                          textShadowOffset: { width: 0, height: 1 },
-                          textShadowRadius: 0.4,
+                          fontSize: cardNameFont,
+                          lineHeight: Math.round(cardNameFont * 1.2),
                         },
                       ]}
                       numberOfLines={1}
@@ -974,9 +976,8 @@ export const ProfileScreen: React.FC<Props> = ({
                       styles.cardWordmark,
                       {
                         color: activeTheme.ink,
-                        textShadowColor: activeTheme.embossShadow,
-                        textShadowOffset: { width: 0, height: 1 },
-                        textShadowRadius: 0.5,
+                        fontSize: cardWordmarkFont,
+                        lineHeight: Math.round(cardWordmarkFont * 1.18),
                       },
                     ]}
                   >
@@ -986,7 +987,6 @@ export const ProfileScreen: React.FC<Props> = ({
                 </View>
               </View>
 
-              {/* Interactive Lens Tabs (Balance | Month | Budget) */}
               <View
                 style={[
                   styles.lensTrack,
@@ -995,7 +995,7 @@ export const ProfileScreen: React.FC<Props> = ({
               >
                 {([
                   ['balance', 'Balance'],
-                  ['month', 'This month'],
+                  ['month', 'Month'],
                   ['budget', 'Budget'],
                 ] as const).map(([id, lbl]) => {
                   const on = cardLens === id;
@@ -1005,16 +1005,19 @@ export const ProfileScreen: React.FC<Props> = ({
                       onPress={(e) => {
                         e.stopPropagation?.();
                         markNestedPress();
-                        Haptics.selectionAsync().catch(() => {});
+                        if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
                         setCardLens(id);
                       }}
                       style={[styles.lensBtn, on && { backgroundColor: activeTheme.lensActiveBg }]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
                     >
                       <Text
                         style={[
                           styles.lensTxt,
                           { color: on ? activeTheme.lensActiveInk : activeTheme.muted },
                         ]}
+                        numberOfLines={1}
                       >
                         {lbl}
                       </Text>
@@ -1023,18 +1026,18 @@ export const ProfileScreen: React.FC<Props> = ({
                 })}
               </View>
 
-              {/* Hero Metric */}
               <View style={styles.heroMetricBlock}>
-                <Text style={[styles.heroEyebrow, { color: activeTheme.muted }]}>{lensContent.eyebrow}</Text>
+                <Text style={[styles.heroEyebrow, { color: activeTheme.muted }]} numberOfLines={1}>
+                  {lensContent.eyebrow}
+                </Text>
                 <Text
                   style={[
                     styles.heroValue,
                     TABULAR,
                     {
                       color: activeTheme.ink,
-                      textShadowColor: activeTheme.embossShadow,
-                      textShadowOffset: { width: 0, height: 1 },
-                      textShadowRadius: 0.6,
+                      fontSize: cardValueFont,
+                      lineHeight: Math.round(cardValueFont * 1.12),
                     },
                   ]}
                   numberOfLines={1}
@@ -1047,74 +1050,10 @@ export const ProfileScreen: React.FC<Props> = ({
                 </Text>
               </View>
 
-              {/* Thin Horizontal Monthly Pace Bar */}
-              {effectiveMonthlyBudget > 0 ? (
-                <View style={styles.cardPaceBlock}>
-                  <View style={styles.cardPaceRow}>
-                    <Text style={[styles.cardPaceLbl, { color: activeTheme.muted }]}>Monthly pace</Text>
-                    <Text style={[styles.cardPaceVal, TABULAR, { color: activeTheme.ink }]}>
-                      {budgetPct}% of {compactPeso(effectiveMonthlyBudget)}
-                    </Text>
-                  </View>
-                  <View style={[styles.cardPaceTrack, { backgroundColor: activeTheme.surfaceStrong }]}>
-                    <View
-                      style={[
-                        styles.cardPaceFill,
-                        {
-                          width: `${Math.min(100, Math.max(0, budgetPct))}%`,
-                          backgroundColor: budgetBarColor,
-                        },
-                      ]}
-                    />
-                  </View>
-                </View>
-              ) : (
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation?.();
-                    markNestedPress();
-                    Haptics.selectionAsync().catch(() => {});
-                    openEditor();
-                  }}
-                  style={styles.setBudgetInline}
-                  hitSlop={6}
-                >
-                  <Text style={[styles.setBudgetTxt, { color: activeTheme.accent }]}>
-                    Set monthly budget →
-                  </Text>
-                </Pressable>
-              )}
-
-              {/* Bottom Card Strip: Embossed Number + Member Metadata + Flip */}
-              <View style={[styles.cardBottomStrip, { borderTopColor: activeTheme.line }]}>
-                <View style={styles.cardMetaCol}>
-                  <Text
-                    style={[
-                      styles.cardNumber,
-                      TABULAR,
-                      {
-                        color: activeTheme.embossInk,
-                        textShadowColor: activeTheme.embossShadow,
-                        textShadowOffset: { width: 0, height: 1 },
-                        textShadowRadius: 0.4,
-                      },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    •••• •••• •••• {cardLast4}
-                  </Text>
-                  <Text
-                    style={[styles.memberMeta, TABULAR, { color: activeTheme.muted }]}
-                    numberOfLines={1}
-                  >
-                    {wallets.length} {wallets.length === 1 ? 'ACCOUNT' : 'ACCOUNTS'} · {ach.earnedCount}/{ach.list.length} BADGES
-                  </Text>
-                </View>
-
-                <View style={styles.expiryBlock}>
-                  <Text style={[styles.expiryLbl, { color: activeTheme.muted }]}>VALID THRU</Text>
-                  <Text style={[styles.expiryVal, TABULAR, { color: activeTheme.ink }]}>12/29</Text>
-                </View>
+              <View style={styles.cardBottomRow}>
+                <Text style={[styles.cardMemberMeta, { color: activeTheme.muted }]} numberOfLines={1}>
+                  Member · •••• {cardLast4}
+                </Text>
 
                 <Pressable
                   onPress={(e) => {
@@ -1126,9 +1065,11 @@ export const ProfileScreen: React.FC<Props> = ({
                     { backgroundColor: activeTheme.surface, borderColor: activeTheme.line },
                   ]}
                   hitSlop={8}
+                  accessibilityRole="button"
                   accessibilityLabel="Flip card to back"
                 >
-                  <Text style={[styles.flipPillTxt, { color: activeTheme.ink }]}>Flip ↻</Text>
+                  <Text style={[styles.flipPillTxt, { color: activeTheme.ink }]}>Flip</Text>
+                  <ArepIcon name="repeat" size={12} color={activeTheme.ink} />
                 </Pressable>
               </View>
             </Pressable>
@@ -1141,19 +1082,20 @@ export const ProfileScreen: React.FC<Props> = ({
               styles.virtualCard,
               styles.cardFaceBack,
               {
+                height: cardHeight,
                 backgroundColor: activeTheme.bg,
                 borderColor: activeTheme.border,
                 zIndex: isFlipped ? 2 : 1,
                 opacity: backOpacity,
                 transform: [{ perspective: 1100 }, { rotateY: backRotateY }, { scale: cardScale }],
                 ...(Platform.OS === 'web'
-                  ? ({ boxShadow: `0 22px 48px ${activeTheme.shadow}` } as any)
+                  ? ({ boxShadow: `0 18px 40px ${activeTheme.shadow}` } as any)
                   : {
                       shadowColor: activeTheme.shadow,
-                      shadowOffset: { width: 0, height: 14 },
-                      shadowOpacity: 0.5,
-                      shadowRadius: 24,
-                      elevation: 10,
+                      shadowOffset: { width: 0, height: 12 },
+                      shadowOpacity: 0.45,
+                      shadowRadius: 22,
+                      elevation: 9,
                     }),
               },
             ]}
@@ -1194,10 +1136,9 @@ export const ProfileScreen: React.FC<Props> = ({
             />
             <View pointerEvents="none" style={[styles.cardBevel, { borderColor: activeTheme.edgeLight }]} />
 
-            {/* Realistic Magnetic Stripe */}
             <View style={[styles.magStripe, { backgroundColor: activeTheme.stripeBg }]}>
               <LinearGradient
-                colors={['rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0)', 'rgba(0, 0, 0, 0.4)'] as const}
+                colors={['rgba(255, 255, 255, 0.14)', 'rgba(255, 255, 255, 0)', 'rgba(0, 0, 0, 0.35)'] as const}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 0, y: 1 }}
                 style={StyleSheet.absoluteFill}
@@ -1205,44 +1146,21 @@ export const ProfileScreen: React.FC<Props> = ({
               <Text style={[styles.magStripeBrand, { color: activeTheme.stripeInk }]}>
                 eggy<Text style={{ color: activeTheme.accent }}>.</Text>
               </Text>
-              <Text style={[styles.magStripeMicro, { color: activeTheme.stripeInk }]}>SECURE · MEMBER CARD</Text>
             </View>
 
-            {/* Structured Back-of-Card Content */}
-            <View style={styles.cardBackBody}>
-              {/* Signature Panel with microprint, hologram foil & security code */}
-              <View
-                style={[
-                  styles.signaturePanel,
-                  { backgroundColor: activeTheme.sigBg, borderColor: activeTheme.line },
-                ]}
-              >
-                <View style={styles.sigLeft}>
-                  <Text style={[styles.sigMicroprint, { color: activeTheme.sigInk }]} numberOfLines={1}>
-                    eggy. eggy. eggy. eggy. eggy. eggy. eggy. eggy. eggy.
-                  </Text>
-                  <Text style={[styles.sigKaomoji, { color: activeTheme.sigInk }]} numberOfLines={1}>
-                    {kaomojiSignature}
-                  </Text>
-                  <Text style={[styles.sigTag, { color: activeTheme.sigInk }]}>AUTHORIZED SIGNATURE</Text>
-                </View>
-
-                <View style={styles.sigRight}>
-                  <CardHologram colors={activeTheme.foil} />
-                  <View style={[styles.cvvBox, { backgroundColor: activeTheme.surface, borderColor: activeTheme.line }]}>
-                    <Text style={[styles.cvvLbl, { color: activeTheme.muted }]}>EGGY CODE</Text>
-                    <Text style={[styles.cvvVal, TABULAR, { color: activeTheme.ink }]}>•••</Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* Bio & Primary Goal */}
+            <View
+              style={[
+                styles.cardBackBody,
+                { paddingHorizontal: cardPadH, paddingBottom: cardPadV },
+              ]}
+            >
               <View style={styles.backBioBlock}>
                 <View style={styles.backBioHead}>
-                  <Text style={[styles.backKicker, { color: activeTheme.muted }]}>BIO & FOCUS</Text>
+                  <Text style={[styles.backKicker, { color: activeTheme.muted }]}>Profile</Text>
                   <Pressable
                     onPress={handlePickPhoto}
                     hitSlop={8}
+                    accessibilityRole="button"
                     accessibilityLabel={profile.photoUri ? 'Change profile photo' : 'Upload profile photo'}
                   >
                     <Text style={[styles.backPhotoLink, { color: activeTheme.accent }]}>
@@ -1258,7 +1176,6 @@ export const ProfileScreen: React.FC<Props> = ({
                 </Text>
               </View>
 
-              {/* 3 Clean Back Stats */}
               <View
                 style={[
                   styles.backStatsBox,
@@ -1311,47 +1228,53 @@ export const ProfileScreen: React.FC<Props> = ({
                 </View>
               </View>
 
-              <Text style={[styles.finePrint, { color: activeTheme.muted }]} numberOfLines={1}>
-                Issued by eggy. for personal money tracking · Non-transferable
-              </Text>
-
-              {/* Back Bottom Action Bar */}
               <View style={styles.backActionsRow}>
                 <Pressable
                   onPress={() => {
-                    Haptics.selectionAsync().catch(() => {});
+                    if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
                     openEditor();
                   }}
-                  style={[styles.backActionPrimary, { backgroundColor: activeTheme.accent }]}
+                  style={({ pressed }) => [
+                    styles.backActionPrimary,
+                    { backgroundColor: activeTheme.accent },
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit profile"
                 >
                   <Text style={styles.backActionPrimaryTxt}>Edit profile</Text>
                 </Pressable>
 
                 <Pressable
                   onPress={() => {
-                    Haptics.selectionAsync().catch(() => {});
+                    if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
                     onCustomizePet();
                   }}
-                  style={[
+                  style={({ pressed }) => [
                     styles.backActionSecondary,
                     { backgroundColor: activeTheme.surface, borderColor: activeTheme.line },
+                    pressed && styles.pressed,
                   ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Customize Eggy"
                 >
                   <Text style={[styles.backActionSecondaryTxt, { color: activeTheme.ink }]} numberOfLines={1}>
-                    Customize Eggy
+                    Customize
                   </Text>
                 </Pressable>
 
                 <Pressable
                   onPress={flipFront}
-                  style={[
+                  style={({ pressed }) => [
                     styles.backFlipPill,
                     { backgroundColor: activeTheme.surface, borderColor: activeTheme.line },
+                    pressed && styles.pressed,
                   ]}
                   hitSlop={6}
+                  accessibilityRole="button"
                   accessibilityLabel="Flip card back to front"
                 >
-                  <Text style={[styles.flipPillTxt, { color: activeTheme.ink }]}>Flip ↻</Text>
+                  <ArepIcon name="repeat" size={14} color={activeTheme.ink} />
                 </Pressable>
               </View>
             </View>
@@ -1419,13 +1342,7 @@ export const ProfileScreen: React.FC<Props> = ({
                       </Text>
                       <View style={styles.goalActions}>
                         <Pressable
-                          onPress={() => {
-                            Haptics.selectionAsync().catch(() => {});
-                            setConfirmGoalId(null);
-                            setFundGoal(g);
-                            setFundAmt('');
-                            setFundWalletId(wallets[0]?.id ?? '');
-                          }}
+                          onPress={() => openGoalFund(g, 'contribute')}
                           style={({ pressed }) => [styles.goalAddBtn, pressed && styles.pressed]}
                           hitSlop={6}
                           accessibilityRole="button"
@@ -1433,6 +1350,17 @@ export const ProfileScreen: React.FC<Props> = ({
                         >
                           <Text style={styles.goalAddTxt}>+ Add ₱</Text>
                         </Pressable>
+                        {g.saved > 0 && (
+                          <Pressable
+                            onPress={() => openGoalFund(g, 'withdraw')}
+                            hitSlop={6}
+                            style={({ pressed }) => pressed && styles.pressed}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Withdraw from ${g.name}`}
+                          >
+                            <Text style={styles.goalWithdrawTxt}>Withdraw</Text>
+                          </Pressable>
+                        )}
                         <Pressable
                           onPress={() => {
                             Haptics.selectionAsync().catch(() => {});
@@ -1844,50 +1772,112 @@ export const ProfileScreen: React.FC<Props> = ({
       <Sheet
         visible={!!fundGoal}
         onClose={() => setFundGoal(null)}
-        title={fundGoal ? `Add to ${fundGoal.name}` : 'Add to goal'}
+        title={
+          fundGoal
+            ? fundMode === 'withdraw'
+              ? `Withdraw from ${fundGoal.name}`
+              : `Add to ${fundGoal.name}`
+            : 'Savings goal'
+        }
         subtitle={
           fundGoal
             ? `${peso(fundGoal.saved)} saved of ${peso(fundGoal.target)}`
             : undefined
         }
+        footer={
+          <Pressable
+            onPress={handleContributeGoal}
+            disabled={!fundCanSubmit}
+            accessibilityState={{ disabled: !fundCanSubmit }}
+            style={[styles.saveBtn, !fundCanSubmit && styles.saveBtnDisabled]}
+          >
+            <Text style={[styles.saveBtnTxt, !fundCanSubmit && styles.saveBtnTxtDisabled]}>
+              {fundMode === 'withdraw'
+                ? fundOverSaved
+                  ? 'Amount exceeds saved'
+                  : fundAmount > 0
+                    ? `Withdraw ${peso(fundAmount)}`
+                    : 'Withdraw from goal'
+                : fundAmount > 0
+                  ? `Add ${peso(fundAmount)} to goal`
+                  : 'Add contribution'}
+            </Text>
+          </Pressable>
+        }
       >
+        <View style={styles.goalModeRow}>
+          {(['contribute', 'withdraw'] as const).map((mode) => {
+            const on = fundMode === mode;
+            const disabled = mode === 'withdraw' && (fundGoal?.saved ?? 0) <= 0;
+            return (
+              <Pressable
+                key={mode}
+                onPress={() => {
+                  if (disabled || mode === fundMode) return;
+                  Haptics.selectionAsync().catch(() => {});
+                  setFundAmt('');
+                  setFundMode(mode);
+                }}
+                style={[styles.goalModeBtn, on && styles.goalModeBtnOn, disabled && { opacity: 0.4 }]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on, disabled }}
+              >
+                <Text style={[styles.goalModeTxt, on && styles.goalModeTxtOn]}>
+                  {mode === 'contribute' ? 'Add money' : 'Withdraw'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <Text style={styles.fKicker}>AMOUNT (₱)</Text>
         <TextInput
           value={fundAmt}
           onChangeText={setFundAmt}
           keyboardType="decimal-pad"
-          placeholder="500"
+          placeholder={fundMode === 'withdraw' ? '200' : '500'}
           placeholderTextColor={C.ink3}
           style={[styles.input, TABULAR, webNoOutline]}
           autoFocus
         />
 
         <View style={styles.ideaRow}>
-          {CONTRIBUTE_PRESETS.map((amt) => (
-            <Pressable
-              key={amt}
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                const cur = parseFloat(fundAmt.replace(/,/g, '')) || 0;
-                setFundAmt(String(cur + amt));
-              }}
-              style={styles.ideaChip}
-            >
-              <Text style={[styles.ideaTxt, TABULAR]}>+{peso(amt)}</Text>
-            </Pressable>
-          ))}
+          {fundPresets.map((amt) => {
+            const all = fundMode === 'withdraw' && amt === fundGoal?.saved;
+            return (
+              <Pressable
+                key={amt}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  const cur = parseFloat(fundAmt.replace(/,/g, '')) || 0;
+                  const next =
+                    fundMode === 'withdraw' && fundGoal
+                      ? Math.min(fundGoal.saved, cur + amt)
+                      : cur + amt;
+                  setFundAmt(next > 0 ? String(next) : '');
+                }}
+                style={styles.ideaChip}
+              >
+                <Text style={[styles.ideaTxt, TABULAR]}>
+                  {all ? `All ${peso(amt)}` : fundMode === 'withdraw' ? peso(amt) : `+${peso(amt)}`}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {wallets.length > 0 && (
           <>
-            <Text style={styles.fKicker}>DEDUCT FROM ACCOUNT (OPTIONAL)</Text>
+            <Text style={styles.fKicker}>
+              {fundMode === 'withdraw' ? 'DEPOSIT TO ACCOUNT (OPTIONAL)' : 'DEDUCT FROM ACCOUNT (OPTIONAL)'}
+            </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.walletPickRow}>
               <Pressable
                 onPress={() => setFundWalletId('')}
                 style={[styles.walletPickBtn, fundWalletId === '' && styles.walletPickBtnOn]}
               >
                 <Text style={[styles.walletPickTxt, fundWalletId === '' && styles.walletPickTxtOn]}>
-                  Don't deduct
+                  {fundMode === 'withdraw' ? "Don't deposit" : "Don't deduct"}
                 </Text>
               </Pressable>
               {wallets.map((w) => {
@@ -1907,9 +1897,37 @@ export const ProfileScreen: React.FC<Props> = ({
           </>
         )}
 
-        <Pressable onPress={handleContributeGoal} style={styles.saveBtn}>
-          <Text style={styles.saveBtnTxt}>Add contribution</Text>
-        </Pressable>
+        {fundHistory.length > 0 && (
+          <>
+            <Text style={styles.fKicker}>RECENT ACTIVITY</Text>
+            <View style={styles.goalHistory}>
+              {fundHistory.map((c, idx) => {
+                const w = wallets.find((x) => x.id === c.walletId);
+                return (
+                  <View key={c.id} style={[styles.goalHistoryRow, idx > 0 && styles.goalHistoryDiv]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.goalHistoryTitle}>
+                        {c.kind === 'withdraw' ? 'Withdrawn' : 'Added'}
+                        {w ? ` · ${w.name}` : ' · goal only'}
+                      </Text>
+                      <Text style={styles.goalHistoryDate}>{dayLabel(c.date)}</Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.goalHistoryAmt,
+                        TABULAR,
+                        { color: c.kind === 'withdraw' ? C.warn : C.accentDeep },
+                      ]}
+                    >
+                      {c.kind === 'withdraw' ? '-' : '+'}
+                      {peso(c.amount)}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </>
+        )}
       </Sheet>
 
       {/* Edit Profile, Photo Upload & Virtual Card Theme Sheet */}
@@ -2099,17 +2117,19 @@ const styles = StyleSheet.create({
   cardStage: {
     position: 'relative',
     width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
     marginTop: 2,
   },
   cardGlow: {
     position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: -12,
-    height: 56,
+    left: 20,
+    right: 20,
+    bottom: -10,
+    height: 48,
     borderRadius: 32,
-    opacity: 0.42,
-    ...(Platform.OS === 'web' ? ({ filter: 'blur(26px)' } as any) : null),
+    opacity: 0.32,
+    ...(Platform.OS === 'web' ? ({ filter: 'blur(24px)' } as any) : null),
   },
   virtualCard: {
     width: '100%',
@@ -2119,8 +2139,7 @@ const styles = StyleSheet.create({
     backfaceVisibility: 'hidden',
   },
   cardFaceFront: {
-    aspectRatio: 1.58,
-    minHeight: 262,
+    height: 250,
   },
   cardFaceBack: {
     position: 'absolute',
@@ -2128,14 +2147,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-  },
-  cardTopAccent: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 2.5,
-    opacity: 0.9,
   },
   cardSweep: {
     position: 'absolute',
@@ -2155,9 +2166,6 @@ const styles = StyleSheet.create({
   },
   cardInner: {
     flex: 1,
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: 14,
     justifyContent: 'space-between',
   },
   cardTopRow: {
@@ -2169,24 +2177,23 @@ const styles = StyleSheet.create({
   cardIdLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 10,
     flex: 1,
     minWidth: 0,
   },
   avatarRing: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 1.5,
-    padding: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   cardAvatarImg: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
   },
   cardNameCol: {
     flex: 1,
@@ -2200,59 +2207,57 @@ const styles = StyleSheet.create({
   },
   cardHandle: {
     fontFamily: F.medium,
-    fontSize: 12.5,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 15,
     marginTop: 1,
   },
   cardBrandRight: {
     alignItems: 'flex-end',
-    gap: 6,
+    gap: 5,
   },
   cardWordmark: {
     fontFamily: F.bold,
     fontSize: 16,
     lineHeight: 19,
-    letterSpacing: -0.6,
+    letterSpacing: -0.5,
   },
   chipRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
   },
 
-  /* Interactive Lens Switcher */
+  /* Compact Lens Switcher */
   lensTrack: {
     flexDirection: 'row',
     borderRadius: 11,
     borderWidth: 1,
     padding: 2.5,
-    gap: 3,
+    gap: 2,
   },
   lensBtn: {
     flex: 1,
-    paddingVertical: 4.5,
+    paddingVertical: 4,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   lensTxt: {
     fontFamily: F.semi,
-    fontSize: 11.5,
+    fontSize: 11,
   },
 
   /* Hero Metric */
   heroMetricBlock: {},
   heroEyebrow: {
     fontFamily: F.semi,
-    fontSize: 9.5,
-    lineHeight: 12,
-    letterSpacing: 1.0,
+    fontSize: 11,
+    lineHeight: 14,
   },
   heroValue: {
     fontFamily: F.bold,
-    fontSize: 30,
-    lineHeight: 34,
-    letterSpacing: -1.0,
+    fontSize: 34,
+    lineHeight: 38,
+    letterSpacing: -1.1,
     marginTop: 1,
   },
   heroCaption: {
@@ -2262,192 +2267,57 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
-  /* Card Budget Pace Bar */
-  cardPaceBlock: {},
-  cardPaceRow: {
+  /* Bottom Front Row */
+  cardBottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    gap: 10,
   },
-  cardPaceLbl: {
-    fontFamily: F.medium,
-    fontSize: 10.5,
-  },
-  cardPaceVal: {
-    fontFamily: F.semi,
-    fontSize: 10.5,
-  },
-  cardPaceTrack: {
-    height: 4.5,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  cardPaceFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  setBudgetInline: {
-    alignSelf: 'flex-start',
-  },
-  setBudgetTxt: {
-    fontFamily: F.semi,
-    fontSize: 12,
-  },
-
-  /* Bottom Front Strip */
-  cardBottomStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 9,
-    paddingTop: 9,
-    borderTopWidth: 1,
-  },
-  cardMetaCol: {
+  cardMemberMeta: {
     flex: 1,
     minWidth: 0,
-  },
-  cardNumber: {
-    fontFamily: F.bold,
-    fontSize: 12.5,
-    lineHeight: 16,
-    letterSpacing: 1.2,
-  },
-  memberMeta: {
     fontFamily: F.semi,
-    fontSize: 8.5,
-    lineHeight: 11,
-    letterSpacing: 0.5,
-    marginTop: 1,
-  },
-  expiryBlock: {
-    alignItems: 'flex-start',
-  },
-  expiryLbl: {
-    fontFamily: F.semi,
-    fontSize: 6.5,
-    lineHeight: 9,
-    letterSpacing: 0.7,
-  },
-  expiryVal: {
-    fontFamily: F.bold,
     fontSize: 10.5,
-    lineHeight: 13,
+    lineHeight: 14,
   },
   flipPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
   },
   flipPillTxt: {
     fontFamily: F.semi,
-    fontSize: 10.5,
+    fontSize: 11,
   },
 
   /* Back of Virtual Card */
   magStripe: {
-    marginTop: 14,
-    height: 34,
+    marginTop: 12,
+    height: 26,
     paddingHorizontal: 18,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
     overflow: 'hidden',
   },
   magStripeBrand: {
     fontFamily: F.bold,
-    fontSize: 11.5,
+    fontSize: 10.5,
     letterSpacing: 0.2,
-    opacity: 0.75,
-  },
-  magStripeMicro: {
-    fontFamily: F.semi,
-    fontSize: 7.5,
-    letterSpacing: 1.4,
-    opacity: 0.55,
+    opacity: 0.7,
   },
   cardBackBody: {
     flex: 1,
-    paddingHorizontal: 18,
-    paddingTop: 8,
-    paddingBottom: 10,
+    paddingTop: 10,
     justifyContent: 'space-between',
-    gap: 5,
-  },
-  signaturePanel: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingLeft: 10,
-    paddingRight: 6,
-    paddingVertical: 5,
-  },
-  sigLeft: {
-    flex: 1,
-    minWidth: 0,
-  },
-  sigRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 6,
   },
-  holoPatch: {
-    width: 34,
-    height: 26,
-    borderRadius: 5,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.55)',
-  },
-  sigMicroprint: {
-    fontFamily: F.semi,
-    fontSize: 5.5,
-    lineHeight: 7,
-    letterSpacing: 1.6,
-    opacity: 0.55,
-  },
-  sigKaomoji: {
-    fontFamily: F.bold,
-    fontSize: 14,
-    lineHeight: 17,
-    marginTop: 1,
-  },
-  sigTag: {
-    fontFamily: F.semi,
-    fontSize: 6,
-    lineHeight: 8,
-    letterSpacing: 0.9,
-    opacity: 0.55,
-    marginTop: 1,
-  },
-  cvvBox: {
-    width: 46,
-    height: 32,
-    borderRadius: 6,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cvvLbl: {
-    fontFamily: F.semi,
-    fontSize: 6,
-    lineHeight: 8,
-    letterSpacing: 0.6,
-  },
-  cvvVal: {
-    fontFamily: F.bold,
-    fontSize: 11,
-    lineHeight: 13,
-    letterSpacing: 1,
-  },
   backBioBlock: {
-    gap: 2,
+    gap: 3,
   },
   backBioHead: {
     flexDirection: 'row',
@@ -2456,12 +2326,11 @@ const styles = StyleSheet.create({
   },
   backKicker: {
     fontFamily: F.semi,
-    fontSize: 9.5,
-    letterSpacing: 0.9,
+    fontSize: 10,
   },
   backPhotoLink: {
     fontFamily: F.semi,
-    fontSize: 9.5,
+    fontSize: 10,
   },
   backBioText: {
     fontFamily: F.medium,
@@ -2473,8 +2342,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 12,
     borderWidth: 1,
-    paddingVertical: 7,
-    paddingHorizontal: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
   },
   backStatCol: {
     flex: 1,
@@ -2486,21 +2355,13 @@ const styles = StyleSheet.create({
   },
   backStatVal: {
     fontFamily: F.bold,
-    fontSize: 14,
-    lineHeight: 18,
+    fontSize: 13.5,
+    lineHeight: 17,
   },
   backStatLbl: {
     fontFamily: F.medium,
-    fontSize: 10,
+    fontSize: 9.5,
     marginTop: 1,
-  },
-  finePrint: {
-    flexShrink: 0,
-    fontFamily: F.medium,
-    fontSize: 7.5,
-    lineHeight: 10,
-    letterSpacing: 0.2,
-    opacity: 0.85,
   },
   backActionsRow: {
     flexShrink: 0,
@@ -2509,9 +2370,10 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   backActionPrimary: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
+    flex: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2522,9 +2384,9 @@ const styles = StyleSheet.create({
   },
   backActionSecondary: {
     flex: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2534,9 +2396,9 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
   },
   backFlipPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-    borderRadius: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2618,12 +2480,15 @@ const styles = StyleSheet.create({
   },
   goalFootRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    columnGap: 12,
+    rowGap: 9,
     marginTop: 11,
   },
   goalRemTxt: { fontFamily: F.medium, fontSize: 12, color: C.ink2 },
-  goalActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  goalActions: { flexDirection: 'row', alignItems: 'center', gap: 12, marginLeft: 'auto' },
   goalAddBtn: {
     paddingHorizontal: 11,
     paddingVertical: 6,
@@ -2633,6 +2498,37 @@ const styles = StyleSheet.create({
   goalAddTxt: { fontFamily: F.bold, fontSize: 12.5, color: C.accentDeep },
   goalRemoveTxt: { fontFamily: F.medium, fontSize: 12, color: C.ink3 },
   goalRemoveConfirm: { fontFamily: F.semi, color: C.danger },
+  goalWithdrawTxt: { fontFamily: F.semi, fontSize: 12, color: C.info },
+  goalModeRow: {
+    flexDirection: 'row',
+    backgroundColor: C.mist,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 12,
+    padding: 3,
+    marginBottom: 14,
+  },
+  goalModeBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderRadius: 9,
+  },
+  goalModeBtnOn: { backgroundColor: C.obsidian },
+  goalModeTxt: { fontFamily: F.semi, fontSize: 13, color: C.ink2 },
+  goalModeTxtOn: { color: '#FFFFFF' },
+  goalHistory: {
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    marginBottom: 8,
+  },
+  goalHistoryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, gap: 10 },
+  goalHistoryDiv: { borderTopWidth: 1, borderTopColor: C.border },
+  goalHistoryTitle: { fontFamily: F.semi, fontSize: 13, color: C.ink },
+  goalHistoryDate: { fontFamily: F.regular, fontSize: 11.5, color: C.ink3, marginTop: 1 },
+  goalHistoryAmt: { fontFamily: F.bold, fontSize: 13.5 },
 
   /* Personal Highlights */
   highlightComposer: {
@@ -3077,5 +2973,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   saveBtnPressed: { backgroundColor: C.accentDeep },
+  saveBtnDisabled: { backgroundColor: C.recessed },
   saveBtnTxt: { fontFamily: F.bold, fontSize: 15, color: '#FFFFFF' },
+  saveBtnTxtDisabled: { color: C.ink3 },
 });

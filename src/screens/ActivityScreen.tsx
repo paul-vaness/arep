@@ -12,6 +12,8 @@ import { DAY, dayLabel, peso, startOfDay, timeLabel } from '../utils/format';
 interface Props {
   onSelectTx: (tx: Transaction) => void;
   onQuickAdd: () => void;
+  onQuickAddIncome?: () => void;
+  onOpenReport?: () => void;
 }
 
 type KindFilter = 'all' | 'expense' | 'income' | 'transfer';
@@ -34,7 +36,7 @@ const DATE_RANGES: { id: DateRange; label: string }[] = [
   { id: 'today', label: 'Today' },
 ];
 
-export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd }) => {
+export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuickAddIncome, onOpenReport }) => {
   const transactions = usePipStore((s) => s.transactions);
   const wallets = usePipStore((s) => s.wallets);
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
@@ -126,16 +128,29 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd }) => {
       {/* Wordmark-ONLY Top Bar */}
       <View style={styles.topBar}>
         <ArepLogo size={26} showMark={false} />
-        <Pressable
-          onPress={onQuickAdd}
-          style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel="Log a transaction"
-        >
-          <ArepIcon name="plus" size={14} color="#FFFFFF" />
-          <Text style={styles.addTxt}>Log</Text>
-        </Pressable>
+        <View style={styles.topBarActions}>
+          {onOpenReport && (
+            <Pressable
+              onPress={onOpenReport}
+              style={({ pressed }) => [styles.reportBtn, pressed && styles.pressed]}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="Open monthly report"
+            >
+              <Text style={styles.reportBtnTxt}>Report</Text>
+            </Pressable>
+          )}
+          <Pressable
+            onPress={onQuickAdd}
+            style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Log a transaction"
+          >
+            <ArepIcon name="plus" size={14} color="#FFFFFF" />
+            <Text style={styles.addTxt}>Log</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.controls}>
@@ -301,13 +316,24 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd }) => {
             <Text style={styles.emptySub}>
               Every expense, income, transfer, and bank SMS you log appears here grouped by date.
             </Text>
-            <Pressable
-              onPress={onQuickAdd}
-              style={({ pressed }) => [styles.emptyCta, pressed && styles.addBtnPressed]}
-              accessibilityRole="button"
-            >
-              <Text style={styles.emptyCtaTxt}>Log first entry</Text>
-            </Pressable>
+            <View style={styles.emptyCtaRow}>
+              <Pressable
+                onPress={onQuickAdd}
+                style={({ pressed }) => [styles.emptyCta, pressed && styles.addBtnPressed]}
+                accessibilityRole="button"
+              >
+                <Text style={styles.emptyCtaTxt}>Log first expense</Text>
+              </Pressable>
+              {onQuickAddIncome && (
+                <Pressable
+                  onPress={onQuickAddIncome}
+                  style={({ pressed }) => [styles.emptyCtaSecondary, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.emptyCtaSecondaryTxt}>Log income</Text>
+                </Pressable>
+              )}
+            </View>
           </View>
         ) : grouped.length === 0 ? (
           <View style={styles.emptyBox}>
@@ -405,6 +431,16 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   addBtnPressed: { backgroundColor: C.accentDeep },
+  topBarActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  reportBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.mist,
+  },
+  reportBtnTxt: { fontFamily: F.semi, fontSize: 12.5, color: C.ink },
   addTxt: { fontFamily: F.bold, fontSize: 13, color: '#FFFFFF' },
   controls: { paddingHorizontal: 20, marginBottom: 4 },
   searchWrap: {
@@ -569,14 +605,23 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontFamily: F.semi, fontSize: 16, color: C.ink },
   emptySub: { fontFamily: F.regular, fontSize: 13.5, lineHeight: 19.5, color: C.ink2, marginTop: 4 },
+  emptyCtaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   emptyCta: {
-    marginTop: 14,
     backgroundColor: C.accent,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 12,
   },
   emptyCtaTxt: { fontFamily: F.bold, fontSize: 13.5, color: '#FFFFFF' },
+  emptyCtaSecondary: {
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.mist,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  emptyCtaSecondaryTxt: { fontFamily: F.semi, fontSize: 13, color: C.ink },
 
   emptyBox: { paddingVertical: 44, alignItems: 'center' },
   emptyTxt: { fontFamily: F.medium, fontSize: 14, color: C.ink3 },

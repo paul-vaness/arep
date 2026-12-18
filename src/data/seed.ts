@@ -7,7 +7,9 @@ import type {
   Budget,
   Correction,
   Goal,
+  GoalContribution,
   Loan,
+  RecurringRule,
   Subscription,
   Transaction,
   UserProfile,
@@ -76,6 +78,8 @@ export interface EmptyState {
   bills: Bill[];
   budgets: Budget[];
   goals: Goal[];
+  goalContributions: GoalContribution[];
+  recurringRules: RecurringRule[];
   corrections: Correction[];
   profile: UserProfile;
   onboarded: boolean;
@@ -100,6 +104,8 @@ export const EMPTY_STATE: EmptyState = {
   bills: [],
   budgets: [],
   goals: [],
+  goalContributions: [],
+  recurringRules: [],
   corrections: [],
   profile: { ...EMPTY_PROFILE, pinnedBadges: [], highlights: [] },
   onboarded: false,
@@ -115,6 +121,8 @@ export function createEmptyState(): EmptyState {
     bills: [],
     budgets: [],
     goals: [],
+    goalContributions: [],
+    recurringRules: [],
     corrections: [],
     profile: {
       name: '',

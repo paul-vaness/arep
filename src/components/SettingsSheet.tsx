@@ -1,9 +1,11 @@
 import * as Haptics from 'expo-haptics';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
 import { C, F } from '../theme';
 import type { Personality } from '../types';
+import { loadLockConfig } from '../utils/appLock';
+import { notificationsSupported, requestNotificationPermission } from '../utils/remindersNotify';
 import { ArepIcon } from './ArepIcons';
 import { Sheet } from './Sheet';
 
@@ -17,6 +19,10 @@ interface Props {
   onPreviewWrapped: () => void;
   onOpenCredits: () => void;
   onOpenTerms: () => void;
+  onOpenBackup: () => void;
+  onOpenReport: () => void;
+  onOpenRecurring: () => void;
+  onOpenAppLock: () => void;
 }
 
 const TONES: { id: Personality; label: string; desc: string }[] = [
@@ -35,6 +41,10 @@ export const SettingsSheet: React.FC<Props> = ({
   onPreviewWrapped,
   onOpenCredits,
   onOpenTerms,
+  onOpenBackup,
+  onOpenReport,
+  onOpenRecurring,
+  onOpenAppLock,
 }) => {
   const personality = usePipStore((s) => s.personality);
   const setPersonality = usePipStore((s) => s.setPersonality);
@@ -42,7 +52,48 @@ export const SettingsSheet: React.FC<Props> = ({
   const setInspectMode = usePipStore((s) => s.setInspectMode);
   const resetAllData = usePipStore((s) => s.resetAllData);
   const triggerFeedback = usePipStore((s) => s.triggerFeedback);
+  const notificationsEnabled = usePipStore((s) => s.notificationsEnabled);
+  const setNotificationsEnabled = usePipStore((s) => s.setNotificationsEnabled);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [lockEnabled, setLockEnabled] = useState(false);
+  const [notifBusy, setNotifBusy] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    loadLockConfig().then((cfg) => {
+      if (active) setLockEnabled(cfg.enabled);
+    });
+    return () => {
+      active = false;
+    };
+  }, [visible]);
+
+  const handleToggleNotifications = async () => {
+    if (notifBusy) return;
+    if (Platform.OS === 'web') {
+      triggerFeedback({
+        title: 'Notifications on Android & iOS',
+        subtitle: 'Local reminder alerts are available in the Eggy app.',
+        kind: 'info',
+      });
+      return;
+    }
+    if (notificationsEnabled) {
+      setNotificationsEnabled(false);
+      triggerFeedback({ title: 'Reminder notifications off', kind: 'info' });
+      return;
+    }
+    setNotifBusy(true);
+    const granted = await requestNotificationPermission();
+    setNotifBusy(false);
+    if (granted) {
+      setNotificationsEnabled(true);
+      triggerFeedback({ title: 'Reminder notifications on', subtitle: 'Upcoming due dates will alert you', kind: 'success' });
+    } else {
+      triggerFeedback({ title: 'Notification permission needed', subtitle: 'Allow notifications in system settings', kind: 'warning' });
+    }
+  };
 
   const handleClose = () => {
     setConfirmReset(false);
@@ -124,6 +175,70 @@ export const SettingsSheet: React.FC<Props> = ({
         </Pressable>
       </View>
 
+      <Text style={[styles.kicker, { marginTop: 22 }]}>PLANNING & TOOLS</Text>
+      <View style={styles.list}>
+        <Pressable
+          onPress={() => {
+            handleClose();
+            onOpenRecurring();
+          }}
+          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+          accessibilityRole="button"
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle}>Recurring transactions</Text>
+            <Text style={styles.rowSub}>Auto-log or review bills, salary & subscriptions</Text>
+          </View>
+          <ArepIcon name="chevronRight" size={16} color={C.ink3} />
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            handleClose();
+            onOpenReport();
+          }}
+          style={({ pressed }) => [styles.row, styles.rowDiv, pressed && styles.rowPressed]}
+          accessibilityRole="button"
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle}>Monthly report</Text>
+            <Text style={styles.rowSub}>Spend by category, month-over-month trend & savings rate</Text>
+          </View>
+          <ArepIcon name="chevronRight" size={16} color={C.ink3} />
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            handleClose();
+            onOpenBackup();
+          }}
+          style={({ pressed }) => [styles.row, styles.rowDiv, pressed && styles.rowPressed]}
+          accessibilityRole="button"
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle}>Backup & restore</Text>
+            <Text style={styles.rowSub}>Export a private JSON snapshot or recover from one</Text>
+          </View>
+          <ArepIcon name="share" size={15} color={C.ink3} />
+        </Pressable>
+        <Pressable
+          onPress={handleToggleNotifications}
+          style={({ pressed }) => [styles.row, styles.rowDiv, pressed && styles.rowPressed]}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: notificationsEnabled }}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle}>Reminder notifications</Text>
+            <Text style={styles.rowSub}>
+              {Platform.OS === 'web'
+                ? 'Local alerts are available in the Android & iOS app'
+                : 'Alert me before bills, renewals & loans are due'}
+            </Text>
+          </View>
+          <View style={[styles.toggle, notificationsEnabled && styles.toggleOn]}>
+            <View style={[styles.knob, notificationsEnabled && styles.knobOn]} />
+          </View>
+        </Pressable>
+      </View>
+
       <Text style={[styles.kicker, { marginTop: 22 }]}>INSIGHTS & REASONING</Text>
       <View style={styles.list}>
         <Pressable
@@ -176,6 +291,29 @@ export const SettingsSheet: React.FC<Props> = ({
             <Text style={styles.rowTitle}>{new Date().getFullYear()} Year in Review</Text>
             <Text style={styles.rowSub}>Auto-appears on Dec 31 – Jan 1</Text>
           </View>
+          <ArepIcon name="chevronRight" size={16} color={C.ink3} />
+        </Pressable>
+      </View>
+
+      <Text style={[styles.kicker, { marginTop: 22 }]}>PRIVACY</Text>
+      <View style={styles.list}>
+        <Pressable
+          onPress={() => {
+            handleClose();
+            onOpenAppLock();
+          }}
+          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+          accessibilityRole="button"
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle}>App lock</Text>
+            <Text style={styles.rowSub}>
+              {lockEnabled ? 'On · PIN required when Eggy opens' : 'Off · protect Eggy with a PIN or biometrics'}
+            </Text>
+          </View>
+          <Text style={[styles.lockState, lockEnabled && { color: C.accentDeep }]}>
+            {lockEnabled ? 'On' : 'Off'}
+          </Text>
           <ArepIcon name="chevronRight" size={16} color={C.ink3} />
         </Pressable>
       </View>
@@ -290,6 +428,7 @@ const styles = StyleSheet.create({
   },
   rowTitle: { fontFamily: F.semi, fontSize: 14.5, lineHeight: 19, color: C.ink },
   rowSub: { fontFamily: F.regular, fontSize: 12, lineHeight: 16, color: C.ink2, marginTop: 2 },
+  lockState: { fontFamily: F.semi, fontSize: 12.5, color: C.ink3 },
   toggle: { width: 44, height: 26, borderRadius: 13, backgroundColor: C.recessed, padding: 3, justifyContent: 'center' },
   toggleOn: { backgroundColor: C.accent },
   knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF' },

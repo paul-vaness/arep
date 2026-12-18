@@ -24,6 +24,7 @@ interface Props {
   observations: SmartObservation[];
   onActionAsk: () => void;
   onActionLog: () => void;
+  onActionIncome: () => void;
   onActionTransfer: () => void;
   onActionAddWallet: () => void;
   onCustomizePet: () => void;
@@ -107,6 +108,7 @@ export const HomeScreen: React.FC<Props> = ({
   observations,
   onActionAsk,
   onActionLog,
+  onActionIncome,
   onActionTransfer,
   onActionAddWallet,
   onCustomizePet: _onCustomizePet,
@@ -359,15 +361,27 @@ export const HomeScreen: React.FC<Props> = ({
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Recent activity</Text>
-            <Pressable
-              onPress={onOpenActivity}
-              hitSlop={8}
-              style={({ pressed }) => pressed && styles.linkPressed}
-              accessibilityRole="button"
-              accessibilityLabel="See all activity"
-            >
-              <Text style={styles.seeAllLink}>See all</Text>
-            </Pressable>
+            <View style={styles.recentActions}>
+              <Pressable
+                onPress={onActionIncome}
+                hitSlop={6}
+                style={({ pressed }) => [styles.incomePill, pressed && styles.linkPressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Log income"
+              >
+                <ArepIcon name="plus" size={12} color={C.accentDeep} />
+                <Text style={styles.incomePillTxt}>Income</Text>
+              </Pressable>
+              <Pressable
+                onPress={onOpenActivity}
+                hitSlop={8}
+                style={({ pressed }) => pressed && styles.linkPressed}
+                accessibilityRole="button"
+                accessibilityLabel="See all activity"
+              >
+                <Text style={styles.seeAllLink}>See all</Text>
+              </Pressable>
+            </View>
           </View>
 
           {recentTxs.length === 0 ? (
@@ -376,14 +390,24 @@ export const HomeScreen: React.FC<Props> = ({
                 <Text style={styles.emptyActivityTitle}>No activity yet</Text>
                 <Text style={styles.emptyActivitySub}>Log a coffee, meal, or salary to start tracking.</Text>
               </View>
-              <Pressable
-                onPress={onActionLog}
-                style={({ pressed }) => [styles.emptyLogBtn, pressed && styles.btnPressed]}
-                accessibilityRole="button"
-                accessibilityLabel="Log a transaction"
-              >
-                <Text style={styles.emptyLogBtnTxt}>Log</Text>
-              </Pressable>
+              <View style={styles.emptyActions}>
+                <Pressable
+                  onPress={onActionLog}
+                  style={({ pressed }) => [styles.emptyLogBtn, pressed && styles.btnPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Log an expense"
+                >
+                  <Text style={styles.emptyLogBtnTxt}>Log</Text>
+                </Pressable>
+                <Pressable
+                  onPress={onActionIncome}
+                  style={({ pressed }) => [styles.emptyIncomeBtn, pressed && styles.btnPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Log income"
+                >
+                  <Text style={styles.emptyIncomeBtnTxt}>+ Income</Text>
+                </Pressable>
+              </View>
             </View>
           ) : (
             <View style={styles.activityCard}>
@@ -633,6 +657,17 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: C.accentDeep,
   },
+  recentActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  incomePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: C.accentTint,
+    borderRadius: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  incomePillTxt: { fontFamily: F.semi, fontSize: 12, color: C.accentDeep },
 
   /* What Eggy Noticed — Typography-First Editorial Cards */
   insightStack: {
@@ -763,9 +798,10 @@ const styles = StyleSheet.create({
     color: C.ink2,
     marginTop: 3,
   },
+  emptyActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   emptyLogBtn: {
     backgroundColor: C.obsidian,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 12,
   },
@@ -774,4 +810,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#FFFFFF',
   },
+  emptyIncomeBtn: {
+    backgroundColor: C.accentTint,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  emptyIncomeBtnTxt: { fontFamily: F.semi, fontSize: 13, color: C.accentDeep },
 });
