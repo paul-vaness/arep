@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import { peso } from '../utils/format';
 import { BankLogo } from './BankLogo';
 import { Sheet } from './Sheet';
@@ -32,7 +32,6 @@ export const QuickTransferSheet: React.FC<QuickTransferSheetProps> = ({ visible,
   const wallets = usePipStore((s) => s.wallets);
   const transferBetweenWallets = usePipStore((s) => s.transferBetweenWallets);
   const triggerFeedback = usePipStore((s) => s.triggerFeedback);
-  const bumpMascot = usePipStore((s) => s.bumpMascot);
 
   const [fromId, setFromId] = useState('');
   const [toId, setToId] = useState('');
@@ -68,7 +67,7 @@ export const QuickTransferSheet: React.FC<QuickTransferSheetProps> = ({ visible,
 
   const amount = useMemo(() => parseAmountText(amountText), [amountText]);
   const exceedsBalance = Boolean(fromWallet && amount > fromWallet.balance && fromWallet.balance >= 0);
-  const canTransfer = Boolean(fromWallet && toWallet && fromWallet.id !== toWallet.id && amount > 0);
+  const canTransfer = Boolean(fromWallet && toWallet && fromWallet.id !== toWallet.id && amount > 0 && !exceedsBalance);
 
   const toOptions = useMemo(
     () => wallets.filter((w) => w.id !== fromWallet?.id),
@@ -114,15 +113,20 @@ export const QuickTransferSheet: React.FC<QuickTransferSheetProps> = ({ visible,
       source: 'manual',
     });
 
-    if (!tx) return;
+    if (!tx) {
+      triggerFeedback({
+        title: 'Transfer could not be completed',
+        subtitle: 'Check the amount and available balance.',
+        kind: 'warning',
+      });
+      return;
+    }
 
     triggerFeedback({
       title: `Transferred ${peso(amount)}`,
       subtitle: `${fromWallet.name} → ${toWallet.name}`,
       kind: 'success',
     });
-    bumpMascot();
-
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
@@ -317,7 +321,7 @@ export const QuickTransferSheet: React.FC<QuickTransferSheetProps> = ({ visible,
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   body: {
     paddingBottom: 8,
   },

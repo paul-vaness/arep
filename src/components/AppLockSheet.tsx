@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
-import { C, F } from '../theme';
+import { C, F, themedStyles } from '../theme';
 import {
   DEFAULT_LOCK_CONFIG,
   hashPin,
@@ -405,7 +405,7 @@ export const AppLockSheet: React.FC<Props> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   hero: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -91,3 +91,11 @@ export async function authenticateWithBiometrics(): Promise<boolean> {
     return false;
   }
 }
+
+export async function clearLockConfig(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(LOCK_KEY);
+  } catch {
+    // ignore storage errors during reset
+  }
+}

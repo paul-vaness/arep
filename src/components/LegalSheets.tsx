@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { C, F } from '../theme';
+import { C, F, themedStyles } from '../theme';
 import { ArepLogo } from './BrandMark';
 import { Sheet } from './Sheet';
 
@@ -42,7 +42,7 @@ export const CreditsSheet: React.FC<{ visible: boolean; onClose: () => void }> =
       <Text style={styles.member}>Rica Mae Bautista</Text>
     </View>
 
-    <Text style={styles.ver}>eggy. v3.0 · 100% On-Device Intelligence</Text>
+    <Text style={styles.ver}>eggy. v1.3.0 · 100% On-Device Intelligence</Text>
   </Sheet>
 );
 
@@ -81,7 +81,7 @@ export const TermsSheet: React.FC<{ visible: boolean; onClose: () => void }> = (
   </Sheet>
 );
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   brandHeader: {
     paddingTop: 4,
     paddingBottom: 18,

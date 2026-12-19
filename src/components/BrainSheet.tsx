@@ -5,7 +5,7 @@ import type { MoneyHealth } from '../ai/fuzzy/moneyHealth';
 import { brain } from '../ai/nlp';
 import { healthStatusLabel, type HabitSummary } from '../analytics/insights';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import type { Personality } from '../types';
 import { addCycle, peso } from '../utils/format';
 import { ArepIcon } from './ArepIcons';
@@ -150,12 +150,16 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
                 </View>
                 <Pressable
                   onPress={() => {
+                    if (wallets.length === 0) {
+                      onToast('Add a wallet first to track subscriptions.');
+                      return;
+                    }
                     addSubscription({
                       name: r.merchant,
                       amount: r.avgAmount,
                       cycle: 'monthly',
                       nextDue: addCycle(new Date().toISOString(), 'monthly'),
-                      walletId: wallets[0]?.id ?? '',
+                      walletId: wallets[0].id,
                       active: true,
                     });
                     onToast(`Tracking ${r.merchant}`);
@@ -345,7 +349,7 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   pressed: { opacity: 0.6 },
   firstSection: { paddingBottom: 16 },
   section: {

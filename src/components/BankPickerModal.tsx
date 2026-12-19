@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { WALLET_COLORS, WALLET_TYPE_LABELS } from '../data/seed';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import type { Wallet, WalletType } from '../types';
 import { peso } from '../utils/format';
 import { ArepIcon } from './ArepIcons';
@@ -66,9 +66,10 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
 }) => {
   const addWallet = usePipStore((s) => s.addWallet);
   const updateWallet = usePipStore((s) => s.updateWallet);
+  const setWalletBalance = usePipStore((s) => s.setWalletBalance);
   const deleteWallet = usePipStore((s) => s.deleteWallet);
   const triggerFeedback = usePipStore((s) => s.triggerFeedback);
-  const bumpMascot = usePipStore((s) => s.bumpMascot);
+  const wallets = usePipStore((s) => s.wallets);
 
   const [step, setStep] = useState<'pick' | 'configure'>('pick');
   const [search, setSearch] = useState('');
@@ -164,18 +165,25 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
       setError('Enter a name for this account.');
       return;
     }
+    const duplicate = wallets.some(
+      (w) =>
+        w.id !== editingWallet?.id &&
+        w.name.trim().toLowerCase() === cleanName.toLowerCase(),
+    );
+    if (duplicate) {
+      setError('An account with this name already exists.');
+      return;
+    }
 
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
 
     if (editingWallet) {
-      updateWallet(editingWallet.id, {
-        name: cleanName,
-        type,
-        color,
-        balance: parsedBalance,
-      });
+      updateWallet(editingWallet.id, { name: cleanName, type, color });
+      if (parsedBalance !== editingWallet.balance) {
+        setWalletBalance(editingWallet.id, parsedBalance);
+      }
       const updated: Wallet = {
         ...editingWallet,
         name: cleanName,
@@ -188,7 +196,6 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
         subtitle: `${cleanName} · ${peso(parsedBalance)}`,
         kind: 'success',
       });
-      bumpMascot();
       onSaved?.(updated);
       onClose();
       return;
@@ -206,7 +213,6 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
       subtitle: `${created.name} · ${peso(created.balance)}`,
       kind: 'success',
     });
-    bumpMascot();
     onSaved?.(created);
     onClose();
   };
@@ -492,7 +498,7 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   stepBody: {
     paddingBottom: 10,
   },

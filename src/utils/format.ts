@@ -81,3 +81,15 @@ export function addCycle(iso: string, cycle: 'weekly' | 'monthly' | 'yearly'): s
 export function titleCase(s: string) {
   return s.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1));
 }
+
+export function monthBounds(d: Date): { start: number; end: number; daysInMonth: number } {
+  const start = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  const end = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+  const daysInMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  return { start, end, daysInMonth };
+}
+
+export function sanitizeHandle(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw.replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '').toLowerCase().trim();
+}

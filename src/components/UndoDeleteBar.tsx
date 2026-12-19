@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePipStore } from '../store/usePipStore';
-import { C, F } from '../theme';
+import { C, F, themedStyles } from '../theme';
 import { peso } from '../utils/format';
 import { ArepIcon } from './ArepIcons';
 
@@ -46,7 +46,7 @@ export const UndoDeleteBar: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrap: {
     position: 'absolute',
     left: 16,

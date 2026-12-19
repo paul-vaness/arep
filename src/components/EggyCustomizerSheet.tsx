@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePipStore } from '../store/usePipStore';
-import { C, F } from '../theme';
+import { C, F, themedStyles } from '../theme';
 import type { EggyPetConfig } from '../types';
 import { ArepIcon } from './ArepIcons';
 import { DEFAULT_PET, EggyPet, PET_PRESETS, formatKaomojiString, resolvePetConfig } from './EggyPet';
@@ -515,7 +515,7 @@ export function EggyCustomizerSheet({ visible, onClose }: EggyCustomizerSheetPro
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
     justifyContent: 'flex-end',

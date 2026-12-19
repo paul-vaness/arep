@@ -14,7 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { C, F } from '../theme';
+import { C, F, themedStyles } from '../theme';
 import { ArepIcon } from './ArepIcons';
 
 interface SheetProps {
@@ -223,7 +223,7 @@ export const Sheet: React.FC<SheetProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
     justifyContent: 'flex-end',

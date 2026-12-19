@@ -9,6 +9,7 @@
  */
 import { FuzzyVariable, InferenceResult, Rule, infer } from './engine';
 import type { Bill, Budget, Loan, Subscription, Transaction, Wallet } from '../../types';
+import { effectiveMonthlyBudget } from '../../utils/budget';
 
 export const PACE: FuzzyVariable = {
   name: 'pace',
@@ -116,7 +117,15 @@ export interface MoneyHealth extends InferenceResult {
 const DAY = 86400000;
 
 export function computeHealthInputs(
-  s: { transactions: Transaction[]; wallets: Wallet[]; budgets: Budget[]; subscriptions: Subscription[]; bills: Bill[]; loans: Loan[] },
+  s: {
+    transactions: Transaction[];
+    wallets: Wallet[];
+    budgets: Budget[];
+    subscriptions: Subscription[];
+    bills: Bill[];
+    loans: Loan[];
+    monthlyBudget?: number;
+  },
   now: Date,
 ): HealthInputs {
   const y = now.getFullYear();
@@ -138,7 +147,7 @@ export function computeHealthInputs(
       if (tx.kind === 'expense') expense30 += tx.amount;
     }
   }
-  const budget = s.budgets.reduce((a, b) => a + b.limit, 0) || Math.max(1, expense30);
+  const budget = effectiveMonthlyBudget(s.monthlyBudget, s.budgets) || Math.max(1, expense30);
   const pace = (spent / budget / dayFraction) * 100;
   const savings = income30 > 0 ? ((income30 - expense30) / income30) * 100 : -50;
 

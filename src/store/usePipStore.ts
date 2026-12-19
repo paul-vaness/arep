@@ -24,7 +24,9 @@ import type {
   UserProfile,
   Wallet,
 } from '../types';
-import { addCycle, peso, uid } from '../utils/format';
+import { clearLockConfig } from '../utils/appLock';
+import { addCycle, peso, sanitizeHandle, uid } from '../utils/format';
+import { playSound } from '../utils/sound';
 
 export interface TransferPayload {
   fromWalletId: string;
@@ -68,6 +70,9 @@ export interface PipState {
   onboarded: boolean;
   inspectMode: boolean;
   notificationsEnabled: boolean;
+  darkMode: boolean;
+  soundEnabled: boolean;
+  musicEnabled: boolean;
 
   // Achievement & companion telemetry (persisted)
   petCount: number;
@@ -80,6 +85,9 @@ export interface PipState {
   // Lifecycle & feedback
   setHydrated: (v: boolean) => void;
   setNotificationsEnabled: (v: boolean) => void;
+  setDarkMode: (v: boolean) => void;
+  setSoundEnabled: (v: boolean) => void;
+  setMusicEnabled: (v: boolean) => void;
   setPersonality: (p: Personality) => void;
   setInspectMode: (v: boolean) => void;
   triggerFeedback: (payload: Omit<FeedbackToast, 'id'>) => void;
@@ -130,27 +138,30 @@ export interface PipState {
   correctTransactionCategory: (txId: string, category: Category) => void;
 
   // Loans / Utang
-  addLoan: (l: Omit<Loan, 'id' | 'createdAt' | 'settled'>, walletId?: string) => Loan;
-  payLoan: (loanId: string, amount: number, walletId?: string) => void;
-  settleLoan: (loanId: string, walletId?: string) => void;
+  addLoan: (l: Omit<Loan, 'id' | 'createdAt' | 'settled'>, walletId?: string, source?: Transaction['source']) => Loan;
+  payLoan: (loanId: string, amount: number, walletId?: string) => boolean;
+  settleLoan: (loanId: string, walletId?: string) => boolean;
+  updateLoan: (loanId: string, patch: Partial<Omit<Loan, 'id' | 'createdAt'>>) => void;
   deleteLoan: (loanId: string) => void;
 
   // Subscriptions
   addSubscription: (s: Omit<Subscription, 'id'>) => Subscription;
-  paySubscription: (subId: string) => void;
+  paySubscription: (subId: string) => boolean;
   toggleSubscription: (subId: string) => void;
+  updateSubscription: (subId: string, patch: Partial<Omit<Subscription, 'id'>>) => void;
   deleteSubscription: (subId: string) => void;
 
   // Bills
   addBill: (b: Omit<Bill, 'id'>) => Bill;
-  payBill: (billId: string, amount?: number, walletId?: string) => void;
+  payBill: (billId: string, amount?: number, walletId?: string) => boolean;
+  updateBill: (billId: string, patch: Partial<Omit<Bill, 'id'>>) => void;
   deleteBill: (billId: string) => void;
 
   // Budgets
   setBudget: (category: ExpenseCategory, limit: number) => void;
 
   // Goals
-  addGoal: (g: Omit<Goal, 'id'>) => Goal;
+  addGoal: (g: Omit<Goal, 'id'>, walletId?: string) => Goal;
   contributeGoal: (goalId: string, amount: number, walletId?: string) => void;
   withdrawGoal: (goalId: string, amount: number, walletId?: string) => void;
   deleteGoal: (goalId: string) => void;
@@ -173,11 +184,6 @@ let feedbackSeq = 0;
 function round2(n: number): number {
   if (!Number.isFinite(n)) return 0;
   return Math.round(n * 100) / 100;
-}
-
-function sanitizeHandle(raw: string | undefined): string {
-  if (!raw) return '';
-  return raw.replace(/^@+/, '').replace(/\s+/g, '').toLowerCase().trim();
 }
 
 function normalizeWallet(w: Omit<Wallet, 'id'>, id: string): Wallet {
@@ -224,14 +230,8 @@ function sortTransactions(list: Transaction[]): Transaction[] {
   return [...list].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-function advanceRecurringDue(nextDue: string, frequency: RecurringRule['frequency'], now: Date): string {
-  let next = addCycle(nextDue, frequency);
-  let guard = 0;
-  while (new Date(next).getTime() <= now.getTime() && guard < 500) {
-    next = addCycle(next, frequency);
-    guard += 1;
-  }
-  return next;
+function countTransfers(transactions: Transaction[]): number {
+  return transactions.filter((t) => t.kind === 'transfer').length;
 }
 
 function normalizeProfile(patch: Partial<UserProfile>, base: UserProfile = EMPTY_PROFILE): UserProfile {
@@ -243,6 +243,21 @@ function normalizeProfile(patch: Partial<UserProfile>, base: UserProfile = EMPTY
   const mergedPet: EggyPetConfig = merged.pet
     ? { ...DEFAULT_PET, ...merged.pet }
     : { ...DEFAULT_PET };
+  const seenHighlights = new Set<string>();
+  const highlights = (Array.isArray(merged.highlights) ? merged.highlights : [])
+    .map((h) => String(h).trim())
+    .filter((h) => {
+      if (!h) return false;
+      const key = h.toLowerCase();
+      if (seenHighlights.has(key)) return false;
+      seenHighlights.add(key);
+      return true;
+    })
+    .slice(0, 6);
+  const pinnedBadges = Array.from(new Set(Array.isArray(merged.pinnedBadges) ? merged.pinnedBadges : [])).slice(0, 3);
+  const pinnedHighlights = Array.isArray(merged.pinnedHighlights)
+    ? Array.from(new Set(merged.pinnedHighlights)).slice(0, 2)
+    : undefined;
   return {
     name: (merged.name ?? '').trim(),
     handle: sanitizeHandle(merged.handle),
@@ -253,9 +268,9 @@ function normalizeProfile(patch: Partial<UserProfile>, base: UserProfile = EMPTY
     cardTheme: merged.cardTheme || 'obsidian',
     monthlyBudget: Math.max(0, round2(Number(merged.monthlyBudget) || 0)),
     primaryGoal: (merged.primaryGoal ?? '').trim(),
-    pinnedBadges: Array.isArray(merged.pinnedBadges) ? merged.pinnedBadges : [],
-    highlights: Array.isArray(merged.highlights) ? merged.highlights : [],
-    pinnedHighlights: Array.isArray(merged.pinnedHighlights) ? merged.pinnedHighlights : undefined,
+    pinnedBadges,
+    highlights,
+    pinnedHighlights,
   };
 }
 
@@ -275,9 +290,30 @@ export const usePipStore = create<PipState>()(
         });
 
       const setBalanceImpl = (id: string, balance: number) =>
-        set((s) => ({
-          wallets: s.wallets.map((w) => (w.id === id ? { ...w, balance: round2(balance) } : w)),
-        }));
+        set((s) => {
+          const target = s.wallets.find((w) => w.id === id);
+          if (!target) return s;
+          const nextBalance = round2(Number(balance) || 0);
+          const delta = round2(nextBalance - target.balance);
+          const wallets = s.wallets.map((w) => (w.id === id ? { ...w, balance: nextBalance } : w));
+          if (Math.abs(delta) < 0.005) return { wallets };
+          const tx: Transaction = {
+            id: uid('tx'),
+            kind: delta > 0 ? 'income' : 'expense',
+            amount: Math.abs(delta),
+            category: 'Others',
+            merchant: 'Balance adjustment',
+            note: `${target.name} balance updated`,
+            walletId: id,
+            date: new Date().toISOString(),
+            source: 'manual',
+          };
+          return {
+            wallets,
+            transactions: sortTransactions([tx, ...s.transactions]),
+            mascotPulse: s.mascotPulse + 1,
+          };
+        });
 
       const updateCategoryImpl = (txId: string, category: Category) => {
         const state = get();
@@ -308,6 +344,9 @@ export const usePipStore = create<PipState>()(
         personality: 'chill',
         inspectMode: false,
         notificationsEnabled: false,
+        darkMode: false,
+        soundEnabled: true,
+        musicEnabled: true,
         petCount: 0,
         customizedPet: false,
         smsCount: 0,
@@ -319,9 +358,13 @@ export const usePipStore = create<PipState>()(
         setPersonality: (personality) => set({ personality }),
         setInspectMode: (inspectMode) => set({ inspectMode }),
         setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
+        setDarkMode: (darkMode) => set({ darkMode }),
+        setSoundEnabled: (soundEnabled) => set({ soundEnabled }),
+        setMusicEnabled: (musicEnabled) => set({ musicEnabled }),
 
         triggerFeedback: (payload) => {
           feedbackSeq += 1;
+          playSound((payload.kind ?? 'success') === 'success' ? 'success' : (payload.kind === 'warning' ? 'pop' : 'tap'));
           set({
             feedback: {
               id: Date.now() * 1000 + (feedbackSeq % 1000),
@@ -396,6 +439,7 @@ export const usePipStore = create<PipState>()(
 
         resetAllData: () => {
           brain.loadCorrections([]);
+          void clearLockConfig();
           const fresh = createEmptyState();
           feedbackSeq += 1;
           set({
@@ -496,9 +540,23 @@ export const usePipStore = create<PipState>()(
           })),
 
         deleteWallet: (id) =>
-          set((s) => ({
-            wallets: s.wallets.filter((w) => w.id !== id),
-          })),
+          set((s) => {
+            const remaining = s.wallets.filter((w) => w.id !== id);
+            const fallback = remaining[0]?.id;
+            return {
+              wallets: remaining,
+              subscriptions: s.subscriptions.map((x) =>
+                x.walletId === id ? { ...x, walletId: fallback ?? '' } : x,
+              ),
+              bills: s.bills.map((b) =>
+                b.walletId === id ? { ...b, walletId: fallback } : b,
+              ),
+              recurringRules: s.recurringRules.map((r) =>
+                r.walletId === id ? { ...r, walletId: fallback ?? '' } : r,
+              ),
+              mascotPulse: s.mascotPulse + 1,
+            };
+          }),
 
         setWalletBalance: setBalanceImpl,
         updateWalletBalance: setBalanceImpl,
@@ -518,7 +576,6 @@ export const usePipStore = create<PipState>()(
           set((s) => ({
             transactions: [tx, ...s.transactions].sort((a, b) => b.date.localeCompare(a.date)),
             wallets: applyTxToWallets(s.wallets, tx, 1),
-            transferCount: s.transferCount + 1,
             mascotPulse: s.mascotPulse + 1,
           }));
           return { tx };
@@ -544,6 +601,7 @@ export const usePipStore = create<PipState>()(
           const fromW = state.wallets.find((w) => w.id === payload.fromWalletId);
           const toW = state.wallets.find((w) => w.id === payload.toWalletId);
           if (!fromW || !toW) return null;
+          if (fromW.balance < cleanAmount) return null;
 
           const tx: Transaction = {
             id: uid('tx'),
@@ -698,7 +756,7 @@ export const usePipStore = create<PipState>()(
         correctTransactionCategory: updateCategoryImpl,
 
         // Loans
-        addLoan: (l, walletId) => {
+        addLoan: (l, walletId, source = 'manual') => {
           const loan: Loan = {
             ...l,
             id: uid('loan'),
@@ -710,7 +768,9 @@ export const usePipStore = create<PipState>()(
           set((s) => {
             let wallets = s.wallets;
             let transactions = s.transactions;
-            const wid = walletId ?? s.wallets[0]?.id;
+            const wid =
+              (walletId && s.wallets.some((w) => w.id === walletId) ? walletId : undefined) ??
+              s.wallets[0]?.id;
             if (wid && l.kind === 'personal' && loan.principal > 0) {
               const tx: Transaction = {
                 id: uid('tx'),
@@ -722,11 +782,11 @@ export const usePipStore = create<PipState>()(
                 note: l.note,
                 walletId: wid,
                 date: new Date().toISOString(),
-                source: 'nlp',
+                source,
                 loanId: loan.id,
               };
               wallets = applyTxToWallets(wallets, tx, 1);
-              transactions = [tx, ...transactions];
+              transactions = sortTransactions([tx, ...transactions]);
             }
             return {
               loans: [loan, ...s.loans],
@@ -738,66 +798,83 @@ export const usePipStore = create<PipState>()(
           return loan;
         },
 
-        payLoan: (loanId, amount, walletId) =>
-          set((s) => {
-            const loan = s.loans.find((l) => l.id === loanId);
-            if (!loan || loan.settled) return s;
-            const remaining = Math.max(0, loan.principal - loan.paid);
-            const payAmt = round2(Math.min(remaining, Math.max(0, amount)));
-            const nextPaid = round2(loan.paid + payAmt);
-            const settled = nextPaid >= loan.principal - 0.01;
-            const nextInstallment = loan.installment
-              ? { ...loan.installment, paidCount: Math.min(loan.installment.count, loan.installment.paidCount + 1) }
-              : undefined;
-            const nextDue =
-              !settled && loan.dueDate && loan.installment ? addCycle(loan.dueDate, 'monthly') : loan.dueDate;
-
-            const wid = walletId ?? s.wallets[0]?.id;
-            let wallets = s.wallets;
-            let transactions = s.transactions;
-            if (wid && payAmt > 0) {
-              const tx: Transaction = {
-                id: uid('tx'),
-                kind: loan.direction === 'owe' ? 'expense' : 'income',
-                amount: payAmt,
-                category: loan.kind === 'installment' ? 'Bills' : 'Utang',
-                merchant: loan.direction === 'owe' ? `Paid ${loan.person}` : `${loan.person} paid back`,
-                person: loan.person,
-                walletId: wid,
-                date: new Date().toISOString(),
-                source: 'manual',
-                loanId: loan.id,
-              };
-              wallets = applyTxToWallets(wallets, tx, 1);
-              transactions = [tx, ...transactions];
-            }
-            return {
-              loans: s.loans.map((l) =>
-                l.id === loanId
-                  ? { ...l, paid: nextPaid, settled, installment: nextInstallment, dueDate: nextDue }
-                  : l,
-              ),
-              wallets,
-              transactions,
-              loanSettledCount: settled ? s.loanSettledCount + 1 : s.loanSettledCount,
-              mascotPulse: s.mascotPulse + 1,
-            };
-          }),
+        payLoan: (loanId, amount, walletId) => {
+          const s = get();
+          const loan = s.loans.find((l) => l.id === loanId);
+          if (!loan || loan.settled) return false;
+          const remaining = Math.max(0, loan.principal - loan.paid);
+          const payAmt = round2(Math.min(remaining, Math.max(0, amount)));
+          if (payAmt <= 0) return false;
+          const wid =
+            (walletId && s.wallets.some((w) => w.id === walletId) ? walletId : undefined) ??
+            s.wallets[0]?.id;
+          if (!wid) return false;
+          const nextPaid = round2(loan.paid + payAmt);
+          const settled = nextPaid >= loan.principal - 0.01;
+          const nextInstallment = loan.installment
+            ? { ...loan.installment, paidCount: Math.min(loan.installment.count, loan.installment.paidCount + 1) }
+            : undefined;
+          const nextDue =
+            !settled && loan.dueDate && loan.installment ? addCycle(loan.dueDate, 'monthly') : loan.dueDate;
+          const tx: Transaction = {
+            id: uid('tx'),
+            kind: loan.direction === 'owe' ? 'expense' : 'income',
+            amount: payAmt,
+            category: loan.kind === 'installment' ? 'Bills' : 'Utang',
+            merchant: loan.direction === 'owe' ? `Paid ${loan.person}` : `${loan.person} paid back`,
+            person: loan.person,
+            walletId: wid,
+            date: new Date().toISOString(),
+            source: 'manual',
+            loanId: loan.id,
+          };
+          set((st) => ({
+            loans: st.loans.map((l) =>
+              l.id === loanId
+                ? { ...l, paid: nextPaid, settled, installment: nextInstallment, dueDate: nextDue }
+                : l,
+            ),
+            wallets: applyTxToWallets(st.wallets, tx, 1),
+            transactions: sortTransactions([tx, ...st.transactions]),
+            loanSettledCount: settled ? st.loanSettledCount + 1 : st.loanSettledCount,
+            mascotPulse: st.mascotPulse + 1,
+          }));
+          return true;
+        },
 
         settleLoan: (loanId, walletId) => {
-          const loan = get().loans.find((l) => l.id === loanId);
-          if (!loan || loan.settled) return;
+          const s = get();
+          const loan = s.loans.find((l) => l.id === loanId);
+          if (!loan || loan.settled) return false;
           const remaining = Math.max(0, round2(loan.principal - loan.paid));
           if (remaining > 0) {
-            get().payLoan(loanId, remaining, walletId);
-          } else {
-            set((s) => ({
-              loans: s.loans.map((l) => (l.id === loanId ? { ...l, settled: true } : l)),
-              loanSettledCount: s.loanSettledCount + 1,
-              mascotPulse: s.mascotPulse + 1,
-            }));
+            return get().payLoan(loanId, remaining, walletId);
           }
+          set((st) => ({
+            loans: st.loans.map((l) => (l.id === loanId ? { ...l, settled: true } : l)),
+            loanSettledCount: st.loanSettledCount + 1,
+            mascotPulse: st.mascotPulse + 1,
+          }));
+          return true;
         },
+
+        updateLoan: (loanId, patch) =>
+          set((s) => ({
+            loans: s.loans.map((l) => {
+              if (l.id !== loanId) return l;
+              const principal =
+                patch.principal !== undefined ? round2(Math.max(0, Number(patch.principal) || 0)) : l.principal;
+              const paid = patch.paid !== undefined ? round2(Math.max(0, Number(patch.paid) || 0)) : l.paid;
+              return {
+                ...l,
+                ...patch,
+                principal,
+                paid,
+                person: patch.person !== undefined ? patch.person.trim() || l.person : l.person,
+                settled: paid >= principal,
+              };
+            }),
+          })),
 
         deleteLoan: (loanId) => set((s) => ({ loans: s.loans.filter((l) => l.id !== loanId) })),
 
@@ -815,36 +892,56 @@ export const usePipStore = create<PipState>()(
           return created;
         },
 
-        paySubscription: (subId) =>
-          set((s) => {
-            const sub = s.subscriptions.find((x) => x.id === subId);
-            if (!sub) return s;
-            const wid = sub.walletId || s.wallets[0]?.id || '';
-            const tx: Transaction = {
-              id: uid('tx'),
-              kind: 'expense',
-              amount: sub.amount,
-              category: 'Subscriptions',
-              merchant: sub.name,
-              walletId: wid,
-              date: new Date().toISOString(),
-              source: 'manual',
-            };
-            return {
-              subscriptions: s.subscriptions.map((x) =>
-                x.id === subId
-                  ? { ...x, nextDue: addCycle(x.nextDue, x.cycle), lastUsed: new Date().toISOString() }
-                  : x,
-              ),
-              transactions: [tx, ...s.transactions],
-              wallets: wid ? applyTxToWallets(s.wallets, tx, 1) : s.wallets,
-              mascotPulse: s.mascotPulse + 1,
-            };
-          }),
+        paySubscription: (subId) => {
+          const s = get();
+          const sub = s.subscriptions.find((x) => x.id === subId);
+          if (!sub || sub.amount <= 0) return false;
+          const wid =
+            (s.wallets.some((w) => w.id === sub.walletId) ? sub.walletId : undefined) ??
+            s.wallets[0]?.id;
+          if (!wid) return false;
+          const nowIso = new Date().toISOString();
+          const tx: Transaction = {
+            id: uid('tx'),
+            kind: 'expense',
+            amount: round2(Math.abs(sub.amount)),
+            category: 'Subscriptions',
+            merchant: sub.name,
+            walletId: wid,
+            date: nowIso,
+            source: 'manual',
+          };
+          set((st) => ({
+            subscriptions: st.subscriptions.map((x) =>
+              x.id === subId ? { ...x, nextDue: addCycle(x.nextDue, x.cycle), lastUsed: nowIso } : x,
+            ),
+            transactions: sortTransactions([tx, ...st.transactions]),
+            wallets: applyTxToWallets(st.wallets, tx, 1),
+            mascotPulse: st.mascotPulse + 1,
+          }));
+          return true;
+        },
 
         toggleSubscription: (subId) =>
           set((s) => ({
             subscriptions: s.subscriptions.map((x) => (x.id === subId ? { ...x, active: !x.active } : x)),
+          })),
+
+        updateSubscription: (subId, patch) =>
+          set((s) => ({
+            subscriptions: s.subscriptions.map((x) =>
+              x.id === subId
+                ? {
+                    ...x,
+                    ...patch,
+                    name: patch.name !== undefined ? patch.name.trim() || x.name : x.name,
+                    amount:
+                      patch.amount !== undefined
+                        ? round2(Math.abs(Number(patch.amount) || 0))
+                        : x.amount,
+                  }
+                : x,
+            ),
           })),
 
         deleteSubscription: (subId) =>
@@ -864,32 +961,60 @@ export const usePipStore = create<PipState>()(
           return created;
         },
 
-        payBill: (billId, amount, walletId) =>
-          set((s) => {
-            const bill = s.bills.find((b) => b.id === billId);
-            if (!bill) return s;
-            const amt = round2(amount ?? bill.amount);
-            const wid = walletId ?? bill.walletId ?? s.wallets[0]?.id ?? '';
-            const tx: Transaction = {
-              id: uid('tx'),
-              kind: 'expense',
-              amount: amt,
-              category: 'Bills',
-              merchant: bill.name,
-              walletId: wid,
-              date: new Date().toISOString(),
-              source: 'manual',
-            };
-            return {
-              bills: s.bills.map((b) =>
-                b.id === billId ? { ...b, amount: amt, lastPaid: new Date().toISOString() } : b,
-              ),
-              transactions: [tx, ...s.transactions],
-              wallets: wid ? applyTxToWallets(s.wallets, tx, 1) : s.wallets,
-              billPaidCount: s.billPaidCount + 1,
-              mascotPulse: s.mascotPulse + 1,
-            };
-          }),
+        payBill: (billId, amount, walletId) => {
+          const s = get();
+          const bill = s.bills.find((b) => b.id === billId);
+          if (!bill) return false;
+          const amt = round2(amount ?? bill.amount);
+          if (!Number.isFinite(amt) || amt <= 0) return false;
+          const wid =
+            (walletId && s.wallets.some((w) => w.id === walletId) ? walletId : undefined) ??
+            (bill.walletId && s.wallets.some((w) => w.id === bill.walletId) ? bill.walletId : undefined) ??
+            s.wallets[0]?.id;
+          if (!wid) return false;
+          const nowIso = new Date().toISOString();
+          const tx: Transaction = {
+            id: uid('tx'),
+            kind: 'expense',
+            amount: amt,
+            category: 'Bills',
+            merchant: bill.name,
+            walletId: wid,
+            date: nowIso,
+            source: 'manual',
+          };
+          set((st) => ({
+            bills: st.bills.map((b) =>
+              b.id === billId ? { ...b, amount: amt, lastPaid: nowIso, walletId: wid } : b,
+            ),
+            transactions: sortTransactions([tx, ...st.transactions]),
+            wallets: applyTxToWallets(st.wallets, tx, 1),
+            billPaidCount: st.billPaidCount + 1,
+            mascotPulse: st.mascotPulse + 1,
+          }));
+          return true;
+        },
+
+        updateBill: (billId, patch) =>
+          set((s) => ({
+            bills: s.bills.map((b) =>
+              b.id === billId
+                ? {
+                    ...b,
+                    ...patch,
+                    name: patch.name !== undefined ? patch.name.trim() || b.name : b.name,
+                    amount:
+                      patch.amount !== undefined
+                        ? round2(Math.abs(Number(patch.amount) || 0))
+                        : b.amount,
+                    dueDay:
+                      patch.dueDay !== undefined
+                        ? Math.min(28, Math.max(1, Math.round(Number(patch.dueDay) || b.dueDay)))
+                        : b.dueDay,
+                  }
+                : b,
+            ),
+          })),
 
         deleteBill: (billId) => set((s) => ({ bills: s.bills.filter((b) => b.id !== billId) })),
 
@@ -906,7 +1031,7 @@ export const usePipStore = create<PipState>()(
           }),
 
         // Goals
-        addGoal: (g) => {
+        addGoal: (g, walletId) => {
           const created: Goal = {
             ...g,
             id: uid('goal'),
@@ -915,16 +1040,54 @@ export const usePipStore = create<PipState>()(
             saved: round2(Math.max(0, Number(g.saved) || 0)),
           };
           feedbackSeq += 1;
-          set((s) => ({
-            goals: [created, ...s.goals],
-            mascotPulse: s.mascotPulse + 1,
-            feedback: {
-              id: Date.now() * 1000 + (feedbackSeq % 1000),
-              title: 'Goal created',
-              subtitle: `${created.name} · Target ${peso(created.target)}`,
-              kind: 'success',
-            },
-          }));
+          set((s) => {
+            const initial = created.saved;
+            const wid = walletId && s.wallets.some((w) => w.id === walletId) ? walletId : undefined;
+            let transactions = s.transactions;
+            let wallets = s.wallets;
+            let goalContributions = s.goalContributions;
+            const nowIso = new Date().toISOString();
+            if (initial > 0 && wid) {
+              const tx: Transaction = {
+                id: uid('tx'),
+                kind: 'transfer',
+                amount: initial,
+                category: 'Transfer',
+                merchant: `Goal · ${created.name}`,
+                note: `Initial savings for ${created.name}`,
+                walletId: wid,
+                date: nowIso,
+                source: 'manual',
+                goalId: created.id,
+                goalFlow: 'contribute',
+              };
+              const contribution: GoalContribution = {
+                id: uid('gc'),
+                goalId: created.id,
+                amount: initial,
+                kind: 'contribute',
+                walletId: wid,
+                date: nowIso,
+                txId: tx.id,
+              };
+              transactions = sortTransactions([tx, ...transactions]);
+              wallets = applyTxToWallets(wallets, tx, 1);
+              goalContributions = [contribution, ...goalContributions];
+            }
+            return {
+              goals: [created, ...s.goals],
+              goalContributions,
+              transactions,
+              wallets,
+              mascotPulse: s.mascotPulse + 1,
+              feedback: {
+                id: Date.now() * 1000 + (feedbackSeq % 1000),
+                title: 'Goal created',
+                subtitle: `${created.name} · Target ${peso(created.target)}`,
+                kind: 'success',
+              },
+            };
+          });
           return created;
         },
 
@@ -932,8 +1095,19 @@ export const usePipStore = create<PipState>()(
           set((s) => {
             const goal = s.goals.find((g) => g.id === goalId);
             if (!goal || amount <= 0) return s;
-            const cleanAmt = round2(amount);
-            if (cleanAmt <= 0) return s;
+            const remaining = goal.target > 0 ? Math.max(0, round2(goal.target - goal.saved)) : round2(amount);
+            const cleanAmt = round2(Math.min(amount, remaining));
+            if (cleanAmt <= 0) {
+              feedbackSeq += 1;
+              return {
+                feedback: {
+                  id: Date.now() * 1000 + (feedbackSeq % 1000),
+                  title: 'Goal already fully funded',
+                  subtitle: goal.name,
+                  kind: 'info',
+                },
+              };
+            }
             const nextSaved = round2(goal.saved + cleanAmt);
             const pct = goal.target > 0 ? Math.min(100, Math.round((nextSaved / goal.target) * 100)) : 100;
             const wid = walletId && s.wallets.some((w) => w.id === walletId) ? walletId : undefined;
@@ -1086,7 +1260,10 @@ export const usePipStore = create<PipState>()(
           const rule = state.recurringRules.find((r) => r.id === id);
           if (!rule) return null;
           const now = nowArg ?? new Date();
-          const wid = rule.walletId || state.wallets[0]?.id || '';
+          const wid =
+            (state.wallets.some((w) => w.id === rule.walletId) ? rule.walletId : undefined) ??
+            state.wallets[0]?.id;
+          if (!wid) return null;
           const tx: Transaction = {
             id: uid('tx'),
             kind: rule.kind,
@@ -1100,10 +1277,10 @@ export const usePipStore = create<PipState>()(
           };
           set((s) => ({
             transactions: sortTransactions([tx, ...s.transactions]),
-            wallets: wid ? applyTxToWallets(s.wallets, tx, 1) : s.wallets,
+            wallets: applyTxToWallets(s.wallets, tx, 1),
             recurringRules: s.recurringRules.map((r) =>
               r.id === id
-                ? { ...r, nextDue: advanceRecurringDue(r.nextDue, r.frequency, now), lastPosted: now.toISOString() }
+                ? { ...r, walletId: wid, nextDue: addCycle(r.nextDue, r.frequency), lastPosted: now.toISOString() }
                 : r,
             ),
             mascotPulse: s.mascotPulse + 1,
@@ -1112,14 +1289,11 @@ export const usePipStore = create<PipState>()(
         },
 
         skipRecurringRule: (id) =>
-          set((s) => {
-            const now = new Date();
-            return {
-              recurringRules: s.recurringRules.map((r) =>
-                r.id === id ? { ...r, nextDue: advanceRecurringDue(r.nextDue, r.frequency, now) } : r,
-              ),
-            };
-          }),
+          set((s) => ({
+            recurringRules: s.recurringRules.map((r) =>
+              r.id === id ? { ...r, nextDue: addCycle(r.nextDue, r.frequency) } : r,
+            ),
+          })),
 
         processDueRecurring: (nowArg) => {
           const now = nowArg ?? new Date();
@@ -1132,29 +1306,42 @@ export const usePipStore = create<PipState>()(
             let changed = false;
             for (const rule of s.recurringRules) {
               if (!rule.active || !rule.autoPost) continue;
-              if (new Date(rule.nextDue).getTime() > nowMs) continue;
-              const wid = rule.walletId || s.wallets[0]?.id || '';
+              const wid =
+                (wallets.some((w) => w.id === rule.walletId) ? rule.walletId : undefined) ??
+                wallets[0]?.id;
               if (!wid) continue;
-              const tx: Transaction = {
-                id: uid('tx'),
-                kind: rule.kind,
-                amount: round2(Math.abs(rule.amount)),
-                category: rule.category,
-                merchant: rule.name,
-                note: rule.note || `Recurring · ${rule.frequency}`,
-                walletId: wid,
-                date: now.toISOString(),
-                source: 'recurring',
-              };
-              wallets = applyTxToWallets(wallets, tx, 1);
-              transactions = sortTransactions([tx, ...transactions]);
+              let dueMs = new Date(rule.nextDue).getTime();
+              if (Number.isNaN(dueMs) || dueMs > nowMs) continue;
+              let nextDue = rule.nextDue;
+              let lastPosted = rule.lastPosted;
+              let guard = 0;
+              while (dueMs <= nowMs && guard < 500) {
+                const postedAt = new Date(dueMs).toISOString();
+                const tx: Transaction = {
+                  id: uid('tx'),
+                  kind: rule.kind,
+                  amount: round2(Math.abs(rule.amount)),
+                  category: rule.category,
+                  merchant: rule.name,
+                  note: rule.note || `Recurring · ${rule.frequency}`,
+                  walletId: wid,
+                  date: postedAt,
+                  source: 'recurring',
+                };
+                wallets = applyTxToWallets(wallets, tx, 1);
+                transactions = sortTransactions([tx, ...transactions]);
+                nextDue = addCycle(nextDue, rule.frequency);
+                lastPosted = postedAt;
+                dueMs = new Date(nextDue).getTime();
+                postedCount += 1;
+                guard += 1;
+                changed = true;
+              }
               rules = rules.map((r) =>
                 r.id === rule.id
-                  ? { ...r, nextDue: advanceRecurringDue(r.nextDue, r.frequency, now), lastPosted: now.toISOString() }
+                  ? { ...r, walletId: wid, nextDue, lastPosted }
                   : r,
               );
-              postedCount += 1;
-              changed = true;
             }
             if (!changed) return s;
             return {
@@ -1187,7 +1374,7 @@ export const usePipStore = create<PipState>()(
             petCount: s.petCount,
             customizedPet: s.customizedPet,
             smsCount: s.smsCount,
-            transferCount: s.transferCount,
+            transferCount: countTransfers(s.transactions),
             billPaidCount: s.billPaidCount,
             loanSettledCount: s.loanSettledCount,
           };
@@ -1217,7 +1404,7 @@ export const usePipStore = create<PipState>()(
             petCount: Number(data.petCount) || 0,
             customizedPet: Boolean(data.customizedPet),
             smsCount: Number(data.smsCount) || 0,
-            transferCount: Number(data.transferCount) || 0,
+            transferCount: countTransfers(Array.isArray(data.transactions) ? data.transactions : []),
             billPaidCount: Number(data.billPaidCount) || 0,
             loanSettledCount: Number(data.loanSettledCount) || 0,
             lastDeleted: null,
@@ -1251,6 +1438,9 @@ export const usePipStore = create<PipState>()(
         onboarded: s.onboarded,
         inspectMode: s.inspectMode,
         notificationsEnabled: s.notificationsEnabled,
+        darkMode: s.darkMode,
+        soundEnabled: s.soundEnabled,
+        musicEnabled: s.musicEnabled,
         petCount: s.petCount,
         customizedPet: s.customizedPet,
         smsCount: s.smsCount,
@@ -1264,6 +1454,7 @@ export const usePipStore = create<PipState>()(
           if (!state.profile?.pet) {
             state.updateProfile({ pet: { ...DEFAULT_PET } });
           }
+          usePipStore.setState({ transferCount: countTransfers(state.transactions ?? []) });
           state.setHydrated(true);
         }
       },

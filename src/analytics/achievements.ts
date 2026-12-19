@@ -1,5 +1,6 @@
 import type { Bill, Budget, Goal, Loan, Subscription, Transaction, Wallet } from '../types';
-import { DAY, peso, startOfDay } from '../utils/format';
+import { effectiveMonthlyBudget } from '../utils/budget';
+import { DAY, monthBounds, peso, startOfDay } from '../utils/format';
 
 export type MedalTier = 'emerald' | 'obsidian' | 'gold' | 'mint';
 export type MedalShape = 'ribbon' | 'shield' | 'star' | 'hex' | 'target' | 'chevron';
@@ -110,10 +111,15 @@ export function computeAchievements(
     }
   }
 
-  // Current month activity & zero-spend days (counted from earliest active day this month onward)
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  const monthTxs = transactions.filter((t) => new Date(t.date).getTime() >= monthStart);
-  const monthExp = expenses.filter((t) => new Date(t.date).getTime() >= monthStart);
+  // Current month activity & completed zero-spend days (excluding today, which is not over yet)
+  const { start: monthStart, daysInMonth } = monthBounds(now);
+  const nowMs = now.getTime();
+  const inMonth = (t: Transaction) => {
+    const ts = new Date(t.date).getTime();
+    return ts >= monthStart && ts <= nowMs;
+  };
+  const monthTxs = transactions.filter(inMonth);
+  const monthExp = expenses.filter(inMonth);
   const monthSpent = monthExp.reduce((a, t) => a + t.amount, 0);
 
   let noSpendDays = 0;
@@ -123,7 +129,7 @@ export function computeAchievements(
       now.getDate(),
     );
     const expDaySet = new Set(monthExp.map((t) => new Date(t.date).getDate()));
-    for (let d = earliestDay; d <= now.getDate(); d++) {
+    for (let d = earliestDay; d < now.getDate(); d++) {
       if (!expDaySet.has(d)) noSpendDays++;
     }
   }
@@ -149,12 +155,10 @@ export function computeAchievements(
   const savingsRatePct =
     inc30 > 0 ? Math.max(0, Math.min(100, Math.round(((inc30 - exp30) / inc30) * 100))) : 0;
 
-  // Budget check
-  const effectiveBudget =
-    (s.monthlyBudget ?? 0) > 0
-      ? s.monthlyBudget ?? 0
-      : budgets.reduce((sum, b) => sum + b.limit, 0);
-  const budgetKeeperUnlocked = effectiveBudget > 0 && monthSpent <= effectiveBudget;
+  // Budget check — only earn after a meaningful period under the limit
+  const effectiveBudget = effectiveMonthlyBudget(s.monthlyBudget, budgets);
+  const budgetPeriodElapsed = now.getDate() >= daysInMonth || now.getDate() >= 7;
+  const budgetKeeperUnlocked = effectiveBudget > 0 && monthSpent <= effectiveBudget && budgetPeriodElapsed;
 
   // Goals
   const totalSavedGoals = Math.round(goals.reduce((a, g) => a + (Number.isFinite(g.saved) ? g.saved : 0), 0));
@@ -163,10 +167,7 @@ export function computeAchievements(
 
   // Accounts, transfers, bills, loans
   const customWalletsCount = wallets.filter((w) => w.isCustom).length;
-  const transferTotal = Math.max(
-    s.transferCount ?? 0,
-    transactions.filter((t) => t.kind === 'transfer').length,
-  );
+  const transferTotal = transactions.filter((t) => t.kind === 'transfer').length;
   const billsPaidTotal = Math.max(
     s.billPaidCount ?? 0,
     bills.filter((b) => !!b.lastPaid).length,
@@ -209,9 +210,15 @@ export function computeAchievements(
       unlocked: inc30 > 0 && savingsRatePct >= 20,
       customLabel: `${Math.min(savingsRatePct, 20)}% / 20%`,
     }),
-    makeBadge('budget-keeper', 'Budget Keeper', 'Set a monthly budget and stay under limit', 'saving', budgetKeeperUnlocked ? 1 : 0, 1, 'mint', 'shield', {
+    makeBadge('budget-keeper', 'Budget Keeper', 'Stay under your monthly budget for a week', 'saving', budgetKeeperUnlocked ? 1 : 0, 1, 'mint', 'shield', {
       unlocked: budgetKeeperUnlocked,
-      customLabel: budgetKeeperUnlocked ? 'On track' : effectiveBudget > 0 ? 'Over limit' : '0 / 1',
+      customLabel: budgetKeeperUnlocked
+        ? 'On track'
+        : effectiveBudget > 0
+          ? monthSpent > effectiveBudget
+            ? 'Over limit'
+            : 'Keep going'
+          : '0 / 1',
     }),
     makeBadge('goal-setter', 'Goal Setter', 'Create your first savings goal', 'saving', goals.length, 1, 'emerald', 'target'),
     makeBadge('goal-funded', 'Goal Booster', 'Contribute money toward a savings goal', 'saving', fundedGoalsCount, 1, 'mint', 'star'),

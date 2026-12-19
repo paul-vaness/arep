@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { MoneyHealth } from '../ai/fuzzy/moneyHealth';
 import {
   getEggySpeechLines,
@@ -13,9 +14,11 @@ import { BankLogo } from '../components/BankLogo';
 import { ArepLogo } from '../components/BrandMark';
 import { EggyPet, type EggyMood } from '../components/EggyPet';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import type { Transaction } from '../types';
-import { dayLabel, peso } from '../utils/format';
+import { effectiveMonthlyBudget as getEffectiveMonthlyBudget } from '../utils/budget';
+import { dayLabel, monthBounds, peso } from '../utils/format';
+import { useNow } from '../utils/useNow';
 
 interface Props {
   totalLiquid: number;
@@ -26,7 +29,6 @@ interface Props {
   onActionLog: () => void;
   onActionIncome: () => void;
   onActionTransfer: () => void;
-  onActionAddWallet: () => void;
   onCustomizePet: () => void;
   onOpenReminders: () => void;
   onOpenSettings: () => void;
@@ -110,7 +112,6 @@ export const HomeScreen: React.FC<Props> = ({
   onActionLog,
   onActionIncome,
   onActionTransfer,
-  onActionAddWallet,
   onCustomizePet: _onCustomizePet,
   onOpenReminders,
   onOpenSettings,
@@ -133,26 +134,33 @@ export const HomeScreen: React.FC<Props> = ({
   const [activeBubble, setActiveBubble] = useState<string | null>(null);
   const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showWrapped = isWrappedSeason(new Date());
+  const insets = useSafeAreaInsets();
+  const now = useNow();
+  const showWrapped = isWrappedSeason(now);
   const walletMap = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
   const recentTxs = useMemo(() => transactions.slice(0, 4), [transactions]);
-  const now = useMemo(() => new Date(), [transactions.length]);
 
   const speechLines = useMemo(
     () =>
       getEggySpeechLines(
-        { wallets, transactions, loans, subscriptions, bills, goals, profile },
+        { wallets, transactions, loans, subscriptions, bills, goals, profile, budgets },
         now,
       ),
-    [wallets, transactions, loans, subscriptions, bills, goals, profile, now],
+    [wallets, transactions, loans, subscriptions, bills, goals, profile, budgets, now],
   );
 
-  // Show a gentle first conversational bubble on mount / when lines refresh
+  // Keep Eggy's bubble fresh as data changes, preserving a still-valid line the user is reading
   useEffect(() => {
-    if (speechLines.length > 0 && activeBubble === null) {
-      setActiveBubble(speechLines[0]);
+    if (speechLines.length === 0) {
+      setActiveBubble(null);
+      return;
     }
-  }, [speechLines]);
+    const safeIdx = bubbleIdx % speechLines.length;
+    if (safeIdx !== bubbleIdx) setBubbleIdx(safeIdx);
+    setActiveBubble((current) =>
+      current && speechLines.includes(current) ? current : speechLines[safeIdx],
+    );
+  }, [speechLines, bubbleIdx]);
 
   useEffect(() => {
     return () => {
@@ -160,15 +168,19 @@ export const HomeScreen: React.FC<Props> = ({
     };
   }, []);
 
-  const effectiveMonthlyBudget = useMemo(() => {
-    if (profile.monthlyBudget > 0) return profile.monthlyBudget;
-    return budgets.reduce((sum, b) => sum + b.limit, 0);
-  }, [profile.monthlyBudget, budgets]);
+  const effectiveMonthlyBudget = useMemo(
+    () => getEffectiveMonthlyBudget(profile.monthlyBudget, budgets),
+    [profile, budgets],
+  );
 
   const monthlySpent = useMemo(() => {
-    const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const { start, end } = monthBounds(now);
+    const nowMs = now.getTime();
     return transactions
-      .filter((t) => t.kind === 'expense' && new Date(t.date).getTime() >= start)
+      .filter((t) => {
+        const ts = new Date(t.date).getTime();
+        return t.kind === 'expense' && ts >= start && ts < end && ts <= nowMs;
+      })
       .reduce((sum, t) => sum + t.amount, 0);
   }, [transactions, now]);
 
@@ -224,7 +236,10 @@ export const HomeScreen: React.FC<Props> = ({
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.scroll, { paddingBottom: 78 + insets.bottom }]}
+      >
         {/* Hero Stage: Crisp Balance + Interactive Roaming Eggy Playground */}
         <View style={styles.heroStage}>
           <Text style={styles.balEyebrow}>Total balance</Text>
@@ -257,7 +272,7 @@ export const HomeScreen: React.FC<Props> = ({
           <QuickActionBtn label="Ask Eggy" icon="ask" primary onPress={onActionAsk} />
           <QuickActionBtn label="Log" icon="plus" dark onPress={onActionLog} />
           <QuickActionBtn label="Transfer" icon="transfer" onPress={onActionTransfer} />
-          <QuickActionBtn label="Add wallet" icon="wallet" onPress={onActionAddWallet} />
+          <QuickActionBtn label="Income" icon="wallet" onPress={onActionIncome} />
         </View>
 
         {/* Optional Slim Monthly Budget Progress Strip (only when budget > 0) */}
@@ -451,7 +466,7 @@ export const HomeScreen: React.FC<Props> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: { flex: 1, backgroundColor: C.bg },
   topBar: {
     flexDirection: 'row',

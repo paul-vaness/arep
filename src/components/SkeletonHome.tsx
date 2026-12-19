@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { C } from '../theme';
+import { C, themedStyles } from '../theme';
 
 /**
  * Clean Maya-emerald shimmer skeleton matching the wordmark-only header,
@@ -61,7 +61,7 @@ export const SkeletonHome: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
     backgroundColor: C.bg,

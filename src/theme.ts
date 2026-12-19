@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import type { ArepIconName } from './components/ArepIcons';
 import type { Category } from './types';
 
@@ -8,7 +8,35 @@ export type IconName = ArepIconName;
  * arep. Design System — Maya-Inspired Fresh Emerald Green Fintech.
  * Pure white canvas, soft sage-mist panels, obsidian ink, vibrant Maya emerald accent.
  */
-export const C = {
+export interface ThemePalette {
+  bg: string;
+  webBackdrop: string;
+  surface: string;
+  mist: string;
+  recessed: string;
+  border: string;
+  ink: string;
+  ink2: string;
+  ink3: string;
+  accent: string;
+  accentDeep: string;
+  accentTint: string;
+  amber: string;
+  amberTint: string;
+  warn: string;
+  warnTint: string;
+  danger: string;
+  dangerTint: string;
+  info: string;
+  infoTint: string;
+  obsidian: string;
+  obsidianCard: string;
+  obsidianLine: string;
+  emeraldBright: string;
+  brass: string;
+}
+
+const LIGHT: ThemePalette = {
   bg: '#FFFFFF',          // Pure white crisp fintech canvas
   webBackdrop: '#F5F7F6', // Subtle desktop outer backdrop around centered mobile frame
   surface: '#FFFFFF',     // Primary elevated surface
@@ -35,6 +63,184 @@ export const C = {
   emeraldBright: '#00D67E', // Bright emerald highlight on dark stages
   brass: '#D4A853',
 };
+
+const DARK: ThemePalette = {
+  bg: '#0A0F0E',
+  webBackdrop: '#050807',
+  surface: '#121917',
+  mist: '#151D1B',
+  recessed: '#202B27',
+  border: '#283430',
+  ink: '#F2F7F5',
+  ink2: '#A8B6B0',
+  ink3: '#899791',
+  accent: '#00D67E',
+  accentDeep: '#2EE59D',
+  accentTint: '#0E2A20',
+  amber: '#E4BC6A',
+  amberTint: '#2C2415',
+  warn: '#FBBF24',
+  warnTint: '#3A2A0C',
+  danger: '#F87171',
+  dangerTint: '#3A1717',
+  info: '#38BDF8',
+  infoTint: '#0C2A3A',
+  obsidian: '#070B0A',
+  obsidianCard: '#111715',
+  obsidianLine: '#222C29',
+  emeraldBright: '#2EE59D',
+  brass: '#E4BC6A',
+};
+
+export type ThemeMode = 'light' | 'dark';
+let activeThemeMode: ThemeMode = 'light';
+
+export function setThemeMode(mode: ThemeMode): void {
+  activeThemeMode = mode;
+}
+
+export function getThemeMode(): ThemeMode {
+  return activeThemeMode;
+}
+
+export function getPalette(): ThemePalette {
+  return activeThemeMode === 'dark' ? DARK : LIGHT;
+}
+
+/** Live palette. Inline reads always resolve to the active theme. */
+export const C = {} as ThemePalette;
+for (const key of Object.keys(LIGHT) as (keyof ThemePalette)[]) {
+  Object.defineProperty(C, key, {
+    enumerable: true,
+    get: () => getPalette()[key],
+  });
+}
+
+const BG_MAP_LIGHT_TO_DARK: Record<string, string> = {
+  '#FFFFFF': DARK.surface,
+  '#F5F7F6': '#111816',
+  '#F7FAF8': '#111816',
+  '#FAF6F0': '#1A1915',
+  '#EDF1EF': DARK.recessed,
+  '#E7ECE9': DARK.border,
+  '#E2EAE6': DARK.border,
+  '#DCE3E0': '#313D39',
+  '#E6F8F0': DARK.accentTint,
+  '#FEF5E0': DARK.amberTint,
+  '#FEF3C7': DARK.warnTint,
+  '#FEE2E2': DARK.dangerTint,
+  '#E0F2FE': DARK.infoTint,
+  '#ECE4D8': DARK.border,
+  '#E5D3B3': DARK.border,
+};
+
+const COLOR_KEYS = new Set([
+  'color',
+  'backgroundColor',
+  'borderColor',
+  'borderTopColor',
+  'borderBottomColor',
+  'borderLeftColor',
+  'borderRightColor',
+  'borderStartColor',
+  'borderEndColor',
+  'outlineColor',
+  'textDecorationColor',
+  'tintColor',
+]);
+
+function parseHexColor(value: string): [number, number, number] | null {
+  const hex = value.trim();
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return null;
+  return [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ];
+}
+
+function mixHex(a: string, b: string, amount: number): string {
+  const pa = parseHexColor(a);
+  const pb = parseHexColor(b);
+  if (!pa || !pb) return b;
+  const c = pa.map((v, i) => Math.round(v + (pb[i] - v) * amount));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+}
+
+function mapDarkColor(prop: string, value: string): string {
+  const upper = value.trim().toUpperCase();
+  if (upper.startsWith('RGBA') || upper.startsWith('RGB')) return value;
+  const parsed = parseHexColor(upper);
+  if (!parsed) return value;
+  const [r, g, b] = parsed;
+  const max = Math.max(r, g, b) / 255;
+  const min = Math.min(r, g, b) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const sat = max === 0 ? 0 : (max - min) / max;
+
+  if (prop === 'color' || prop === 'textDecorationColor' || prop === 'tintColor') {
+    if (upper === '#FFFFFF' || upper === '#FFF') return value;
+    if (sat < 0.28) {
+      if (lum < 60) return DARK.ink;
+      if (lum < 115) return DARK.ink2;
+      if (lum < 180) return DARK.ink3;
+    }
+    return value;
+  }
+
+  if (prop === 'backgroundColor' || prop.endsWith('Color')) {
+    if (BG_MAP_LIGHT_TO_DARK[upper]) return BG_MAP_LIGHT_TO_DARK[upper];
+    if (lum < 70 && sat < 0.35) return value;
+    if (lum > 205) {
+      if (sat < 0.1) return DARK.surface;
+      return mixHex(`#${parsed.map((v) => v.toString(16).padStart(2, '0')).join('')}`, DARK.bg, 0.84);
+    }
+    if (lum > 170) {
+      return mixHex(`#${parsed.map((v) => v.toString(16).padStart(2, '0')).join('')}`, DARK.recessed, 0.7);
+    }
+    return value;
+  }
+  return value;
+}
+
+function transformStyle<T extends Record<string, unknown>>(style: T): T {
+  const out: Record<string, unknown> = { ...style };
+  for (const [prop, value] of Object.entries(style)) {
+    if (COLOR_KEYS.has(prop) && typeof value === 'string') {
+      out[prop] = mapDarkColor(prop, value);
+    }
+  }
+  return out as T;
+}
+
+const styleCache = new WeakMap<object, { mode: ThemeMode; styles: Record<string, unknown> }>();
+
+/**
+ * Wraps a StyleSheet-like object so reads resolve through the active palette.
+ * Style declarations stay readable with the light palette tokens while dark
+ * mode gets a complete, cached mapping with zero per-component rewrites.
+ */
+export const themedStyles: typeof StyleSheet.create = ((styles: Record<string, unknown>) =>
+  new Proxy(styles, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (activeThemeMode === 'light' || !value || typeof value !== 'object' || Array.isArray(value)) {
+        return value;
+      }
+      let cached = styleCache.get(target);
+      if (!cached || cached.mode !== activeThemeMode) {
+        cached = { mode: activeThemeMode, styles: {} as Record<string, unknown> };
+        styleCache.set(target, cached);
+      }
+      if (typeof prop === 'string') {
+        if (!(prop in cached.styles)) {
+          cached.styles[prop] = transformStyle(value as Record<string, unknown>);
+        }
+        return cached.styles[prop];
+      }
+      return value;
+    },
+  })) as typeof StyleSheet.create;
 
 const WEB_SANS_FALLBACK =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';

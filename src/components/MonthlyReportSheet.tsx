@@ -2,8 +2,10 @@ import * as Haptics from 'expo-haptics';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR, catIcon } from '../theme';
+import { C, F, TABULAR, catIcon, themedStyles } from '../theme';
+import { effectiveMonthlyBudget } from '../utils/budget';
 import { MONTHS_LONG } from '../utils/format';
+import { useNow } from '../utils/useNow';
 
 interface Props {
   visible: boolean;
@@ -28,7 +30,7 @@ export const MonthlyReportSheet: React.FC<Props> = ({ visible, onClose }) => {
   const profile = usePipStore((s) => s.profile);
   const budgets = usePipStore((s) => s.budgets);
   const [offset, setOffset] = useState(0);
-  const now = useMemo(() => new Date(), [transactions.length, visible]);
+  const now = useNow();
 
   useEffect(() => {
     if (visible) setOffset(0);
@@ -39,7 +41,10 @@ export const MonthlyReportSheet: React.FC<Props> = ({ visible, onClose }) => {
   const isCurrentMonth = offset === 0;
 
   const report = useMemo(() => {
-    const range = monthRange(year, month);
+    const baseRange = monthRange(year, month);
+    const range = isCurrentMonth
+      ? { start: baseRange.start, end: Math.min(baseRange.end, now.getTime() + 1) }
+      : baseRange;
     const prev = new Date(year, month - 1, 1);
     const prevRange = monthRange(prev.getFullYear(), prev.getMonth());
 
@@ -124,10 +129,10 @@ export const MonthlyReportSheet: React.FC<Props> = ({ visible, onClose }) => {
     };
   }, [transactions, year, month, isCurrentMonth, now]);
 
-  const effectiveBudget = useMemo(() => {
-    if (profile.monthlyBudget > 0) return profile.monthlyBudget;
-    return budgets.reduce((sum, b) => sum + b.limit, 0);
-  }, [profile.monthlyBudget, budgets]);
+  const effectiveBudget = useMemo(
+    () => effectiveMonthlyBudget(profile.monthlyBudget, budgets),
+    [profile, budgets],
+  );
 
   const budgetPct = effectiveBudget > 0 ? Math.round((report.spent / effectiveBudget) * 100) : null;
   const budgetColor =
@@ -316,7 +321,7 @@ export const MonthlyReportSheet: React.FC<Props> = ({ visible, onClose }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   monthNav: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, type Category, type Transaction } from '../types';
 import { dayLabel, peso, timeLabel } from '../utils/format';
 import { ArepIcon } from './ArepIcons';
@@ -418,7 +418,7 @@ export const TxDetailSheet: React.FC<Props> = ({ tx, onClose }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   heroRow: {
     paddingTop: 8,
     paddingBottom: 20,

@@ -1,15 +1,9 @@
 import {
-  Outfit_400Regular,
-  Outfit_500Medium,
-  Outfit_600SemiBold,
-  Outfit_700Bold,
-  useFonts,
-} from '@expo-google-fonts/outfit';
-import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
+  useFonts,
 } from '@expo-google-fonts/plus-jakarta-sans';
 import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
@@ -46,10 +40,12 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { WalletsScreen } from './src/screens/WalletsScreen';
 import { usePipStore } from './src/store/usePipStore';
-import { C, F } from './src/theme';
+import { C, F, setThemeMode, themedStyles } from './src/theme';
 import type { Transaction, Wallet } from './src/types';
 import { loadLockConfig, type LockConfig } from './src/utils/appLock';
 import { syncReminderNotifications } from './src/utils/remindersNotify';
+import { configureSoundSettings } from './src/utils/sound';
+import { useNow } from './src/utils/useNow';
 
 type MainTab = 'home' | 'wallets' | 'activity' | 'profile';
 
@@ -131,9 +127,18 @@ function EggyShell() {
     goals,
     profile,
     notificationsEnabled,
+    darkMode,
+    soundEnabled,
+    musicEnabled,
     processDueRecurring,
     triggerFeedback,
   } = usePipStore();
+
+  setThemeMode(darkMode ? 'dark' : 'light');
+
+  useEffect(() => {
+    configureSoundSettings({ soundEnabled, musicEnabled });
+  }, [soundEnabled, musicEnabled]);
 
   const [splashDone, setSplashDone] = useState(false);
   const [tab, setTab] = useState<MainTab>('home');
@@ -183,14 +188,19 @@ function EggyShell() {
     }).start();
   };
 
-  const now = useMemo(() => new Date(), [transactions.length]);
+  const now = useNow();
   const totalLiquid = useMemo(
     () => wallets.filter((w) => w.type !== 'credit').reduce((a, w) => a + w.balance, 0),
     [wallets],
   );
   const health = useMemo(
-    () => evaluateMoneyHealth(computeHealthInputs({ transactions, wallets, budgets, subscriptions, bills, loans }, now)),
-    [transactions, wallets, budgets, subscriptions, bills, loans, now],
+    () => evaluateMoneyHealth(
+      computeHealthInputs(
+        { transactions, wallets, budgets, subscriptions, bills, loans, monthlyBudget: profile.monthlyBudget },
+        now,
+      ),
+    ),
+    [transactions, wallets, budgets, subscriptions, bills, loans, profile.monthlyBudget, now],
   );
   const reminders = useMemo(
     () => getReminders({ transactions, subscriptions, bills, loans, budgets }, now),
@@ -226,6 +236,20 @@ function EggyShell() {
   useEffect(() => {
     lockConfigRef.current = lockConfig;
   }, [lockConfig]);
+
+  useEffect(() => {
+    if (onboarded) return;
+    let active = true;
+    loadLockConfig().then((cfg) => {
+      if (!active) return;
+      lockConfigRef.current = cfg;
+      setLockConfig(cfg);
+      setLocked(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [onboarded]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
@@ -287,8 +311,8 @@ function EggyShell() {
   if (!lockConfig) {
     return (
       <View style={styles.outerShell}>
-        <View style={styles.centeredFrame}>
-          <StatusBar style="dark" />
+        <View key={darkMode ? 'dark' : 'light'} style={styles.centeredFrame}>
+          <StatusBar style={darkMode ? 'light' : 'dark'} />
         </View>
       </View>
     );
@@ -297,8 +321,8 @@ function EggyShell() {
   if (lockConfig.enabled && locked) {
     return (
       <View style={styles.outerShell}>
-        <View style={styles.centeredFrame}>
-          <StatusBar style="dark" />
+        <View key={darkMode ? 'dark' : 'light'} style={styles.centeredFrame}>
+          <StatusBar style={darkMode ? 'light' : 'dark'} />
           <AppLockScreen config={lockConfig} onUnlocked={() => setLocked(false)} />
         </View>
       </View>
@@ -309,9 +333,9 @@ function EggyShell() {
   if (hydrated && !onboarded) {
     return (
       <View style={styles.outerShell}>
-        <View style={styles.centeredFrame}>
-          <StatusBar style="dark" />
-          <OnboardingFlow onComplete={() => {}} />
+        <View key={darkMode ? 'dark' : 'light'} style={styles.centeredFrame}>
+          <StatusBar style={darkMode ? 'light' : 'dark'} />
+          <OnboardingFlow />
           {!splashDone && <SplashOverlay onFinish={() => setSplashDone(true)} />}
           <SuccessFeedback />
         </View>
@@ -321,9 +345,9 @@ function EggyShell() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <StatusBar style="dark" />
+      <StatusBar style={darkMode ? 'light' : 'dark'} />
 
-      <View style={styles.centeredFrame}>
+      <View key={darkMode ? 'dark' : 'light'} style={styles.centeredFrame}>
         {!hydrated ? (
           <SkeletonHome />
         ) : (
@@ -339,7 +363,6 @@ function EggyShell() {
                   onActionLog={() => openQuickLog('expense')}
                   onActionIncome={() => openQuickLog('income')}
                   onActionTransfer={() => setQuickTransferOpen(true)}
-                  onActionAddWallet={openAddWallet}
                   onCustomizePet={() => setPetOpen(true)}
                   onOpenReminders={() => setRemindersOpen(true)}
                   onOpenSettings={() => setSettingsOpen(true)}
@@ -518,10 +541,6 @@ export default function App() {
     PlusJakartaSans_500Medium,
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
-    Outfit_400Regular,
-    Outfit_500Medium,
-    Outfit_600SemiBold,
-    Outfit_700Bold,
   });
 
   // Ensure Web title & body/form elements default to Plus Jakarta Sans (zero serif ₱ fallback!)
@@ -563,7 +582,7 @@ export default function App() {
 
 const isWeb = Platform.OS === 'web';
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   outerShell: {
     flex: 1,
     backgroundColor: isWeb ? C.webBackdrop : C.bg,

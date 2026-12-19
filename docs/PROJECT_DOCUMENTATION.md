@@ -1,4 +1,4 @@
-# Arep: An On-Device NLP and Fuzzy-Logic Personal Finance Companion for Filipino E-Wallet and Cash Users
+# Eggy: An On-Device NLP and Fuzzy-Logic Personal Finance Companion for Filipino E-Wallet and Cash Users
 
 > **Course:** CSELEC1 — Intelligent Systems (Final Project)  
 > **Instructor:** Prof. Alain Anuevo  
@@ -14,7 +14,7 @@
 ---
 
 ## 1. Project Title
-**Arep: An On-Device NLP and Fuzzy-Logic Personal Finance Companion for Filipino E-Wallet and Cash Users**
+**Eggy: An On-Device NLP and Fuzzy-Logic Personal Finance Companion for Filipino E-Wallet and Cash Users**
 
 ---
 
@@ -23,7 +23,7 @@ Managing personal finances has become increasingly fragmented for Filipino stude
 
 Although many budgeting apps exist, most users abandon them within weeks because manually filling out multi-field forms for every ₱13 jeepney ride or ₱150 lunch is tedious. Furthermore, Philippine banks and e-wallets do not expose open public APIs for personal consumer apps, preventing safe automatic syncing.
 
-**Arep** addresses this gap by combining **Natural Language Processing (NLP)** as its primary intelligent technique with a supporting **Mamdani Fuzzy Logic** engine inside an offline-first Android companion. Instead of navigating menus and filling forms, users simply talk to Arep in natural Taglish or English (e.g., *"150 jabee gcash"*, *"lent 500 kay Mark"*, *"cash in 1000 gcash from bpi"*, *"magkano food this month?"*) or paste a GCash/Maya/bank SMS notification. Arep parses the message, categorizes it, learns from user corrections on-device, evaluates overall financial health using fuzzy rules, and generates a year-end **Spending Wrapped** summary.
+**Eggy** addresses this gap by combining **Natural Language Processing (NLP)** as its primary intelligent technique with a supporting **Mamdani Fuzzy Logic** engine inside an offline-first Android companion. Instead of navigating menus and filling forms, users simply talk to Eggy in natural Taglish or English (e.g., *"150 jabee gcash"*, *"lent 500 kay Mark"*, *"cash in 1000 gcash from bpi"*, *"magkano food this month?"*) or paste a GCash/Maya/bank SMS notification. Eggy parses the message, categorizes it, learns from user corrections on-device, evaluates overall financial health using fuzzy rules, and generates a year-end **Spending Wrapped** summary.
 
 ---
 
@@ -39,14 +39,14 @@ Specifically, this study addresses the following problems:
 
 ## 4. Objectives of the System
 ### General Objective
-To design, develop, and evaluate an intelligent, offline-first Android money companion that understands natural Taglish/English financial inputs and SMS notifications, adapts to personal spending habits via online learning, and communicates financial health through an explainable, bar-less interface.
+To design, develop, and evaluate an intelligent, offline-first Android money companion that understands natural Taglish/English financial inputs and SMS notifications, adapts to personal spending habits via online learning, and communicates financial health through an explainable, mobile-first interface.
 
 ### Specific Objectives
-1. Implement an **on-device NLP arepeline from scratch** (normalization, Taglish slang mapping, tokenization with bigrams, Multinomial Naive Bayes intent and category classifiers, rule/gazetteer entity extraction, e-wallet/bank SMS parsing, and natural-language question answering).
+1. Implement an **on-device NLP pipeline from scratch** (normalization, Taglish slang mapping, tokenization with bigrams, Multinomial Naive Bayes intent and category classifiers, rule/gazetteer entity extraction, e-wallet/bank SMS parsing, and natural-language question answering).
 2. Enable **incremental online learning** so that correcting a category immediately updates the Naive Bayes counts and improves future predictions on personal merchants.
 3. Provide **explainable AI outputs** via a *"Why?"* panel showing per-token log-likelihood ratio weights for NLP predictions and a visual membership/centroid plot for the supporting Fuzzy Logic engine.
-4. Implement a supporting **Mamdani Fuzzy Logic Money Health engine** translating spending pace, savings rate, and 14-day due coverage into a 0–100 health score that drives Arep's companion mood.
-5. Deliver complete personal finance tracking (wallets, transfers, budgets, subscriptions, bills, *utang*/installments, savings jars, reminders, habit insights, and **Spending Wrapped**) inside a **bar-less living interface**.
+4. Implement a supporting **Mamdani Fuzzy Logic Money Health engine** translating spending pace, savings rate, and 14-day due coverage into a 0–100 health score that drives Eggy's companion mood.
+5. Deliver complete personal finance tracking (wallets, transfers, budgets, subscriptions, bills, *utang*/installments, savings jars, reminders, habit insights, and **Spending Wrapped**) inside a clean four-tab mobile interface.
 6. Quantitatively evaluate the NLP classifiers against a keyword-only baseline using held-out test sets and an online learning curve.
 
 ---
@@ -59,7 +59,7 @@ To design, develop, and evaluate an intelligent, offline-first Android money com
 - **Languages Supported:** English and Philippine Taglish financial expressions, plus SMS formats from GCash, Maya, BPI, BDO, and UnionBank.
 
 ### Limitations
-- **No direct bank/e-wallet API auto-sync:** Philippine financial institutions do not provide public consumer OAuth APIs; Arep relies on rapid natural-language entry and SMS notification pasting (with reference-number deduplication).
+- **No direct bank/e-wallet API auto-sync:** Philippine financial institutions do not provide public consumer OAuth APIs; Eggy relies on rapid natural-language entry and SMS notification pasting (with reference-number deduplication).
 - **Bag-of-words assumption:** Multinomial Naive Bayes treats unigrams and bigrams as conditionally independent, so deeply nested multi-clause sentences may require simple phrasing.
 - **Single-device storage:** Data is stored locally for privacy and offline speed; cloud multi-device sync is left for future work.
 
@@ -81,7 +81,7 @@ To design, develop, and evaluate an intelligent, offline-first Android money com
 - **Inputs:** Spending pace (`Slow`, `OnTrack`, `Fast`), 30-day savings rate (`Negative`, `Low`, `Good`), and 14-day due coverage (`Danger`, `Tight`, `Safe`).
 - **Inference:** Triangular and trapezoidal membership functions → 14 Mamdani `IF–THEN` rules (`AND = min`) → implication clipping (`min`) → aggregation (`max`) → **centroid defuzzification**:
   $$z^* = \frac{\sum_x x \cdot \mu_{\text{agg}}(x)}{\sum_x \mu_{\text{agg}}(x)}$$
-- **Output:** A crisp 0–100 **Money Health** score (`Critical`, `Poor`, `Fair`, `Good`, `Excellent`) that controls Arep's animated mood and advice.
+- **Output:** A crisp 0–100 **Money Health** score (`Critical`, `Poor`, `Fair`, `Good`, `Excellent`) that controls Eggy's animated mood and advice.
 
 ---
 
@@ -89,7 +89,7 @@ To design, develop, and evaluate an intelligent, offline-first Android money com
 
 ```mermaid
 flowchart TD
-    UI["Bar-less Living UI (App.tsx)\nHero Companion • Bento Cards • Radial Menu • Timeline • Wrapped"]
+    UI["Eggy App Shell (App.tsx)\nHome Companion • Wallets • Activity • Profile • Sheets"]
     UI -->|"Free text / Pasted SMS"| NLP["Primary AI: NLP Engine (src/ai/nlp/)"]
     NLP --> N1["1. Normalizer + Taglish Slang Dict"]
     N1 --> N2{"2. SMS Template?"}
@@ -109,11 +109,14 @@ flowchart TD
     ANALYTICS --> UI
 ```
 
-### Bar-less Interface Design
-Instead of top bars, bottom tab bars, or side drawers, Arep uses a three-part spatial layout:
-1. **Companion-as-Navigation:** Arep floats in the hero (and as a bottom-right orb when scrolling). Tapping Arep opens *Tell Arep* (natural language + `/commands` like `/wrapped`, `/utang`, `/subs`); long-pressing opens a **Radial Quick Menu**.
-2. **Expanding Bento Cards:** Six live cards (Wallets, This Month, Upcoming, Utang, Ipon Jars, Arep Brain) plus a Spending Wrapped banner expand into rounded sheets in place.
-3. **Continuous Scroll Timeline:** Scrolling down reveals every transaction grouped by day, searchable and filterable, where tapping any row lets the user inspect or teach Arep a corrected category.
+### Interface Design
+Eggy uses a clean four-tab shell optimized for quick entry on mobile:
+1. **Home:** Total balance, interactive Eggy companion with contextual speech bubbles and health-driven mood, quick actions (Ask Eggy, Log, Income, Transfer), monthly budget strip, smart observations, reminders, recent activity, and a seasonal Wrapped banner.
+2. **Wallets:** Accounts and bank logos, transfers, loans/IOUs/installments, and bills/subscriptions with pay, pause, edit, and delete controls.
+3. **Activity:** Searchable, filterable transaction timeline with date ranges, sorting, and monthly reports with projections and budget pacing.
+4. **Profile:** Customizable virtual card, profile photo, highlights, savings goals, achievements, and pinned badges.
+
+Natural-language entry and SMS parsing live in the **Ask Eggy** sheet. Sheets handle budgets, recurring rules, backup/restore, app lock, settings, Eggy customization, the Brain/inspector view, and Spending Wrapped. Onboarding introduces the companion, profile, starter accounts, and optional app lock before the main shell.
 
 ---
 
@@ -127,20 +130,21 @@ Instead of top bars, bottom tab bars, or side drawers, Arep uses a three-part sp
 - **Key Source Modules:**
   - `src/ai/nlp/` — `normalize.ts`, `tokenize.ts`, `naiveBayes.ts`, `entities.ts`, `sms.ts`, `qa.ts`, `index.ts`
   - `src/ai/fuzzy/` — `engine.ts`, `moneyHealth.ts`
-  - `src/analytics/insights.ts` — reminders, weekday/hour habits, recurring detection, z-score anomaly detection, badges, fun conversions, and Spending Wrapped
-  - `src/store/useArepStore.ts` — reactive state, balance adjustments, SMS ref deduplication, and online-learning persistence
+  - `src/analytics/insights.ts` — smart observations, reminders, weekday/hour habits, recurring detection, z-score anomalies, and Spending Wrapped
+  - `src/analytics/achievements.ts` — achievement rules and progress calculations
+  - `src/store/usePipStore.ts` — reactive state, balance reconciliation, backup/restore, recurring processing, SMS ref deduplication, and online-learning persistence
 
 ---
 
 ## 9. System Screenshots and Demonstration Results
 *(Insert screenshots captured from your Android phone / Expo Go here during testing:)*
-1. **Figure 1:** Living Home Screen (Arep companion hero, Fuzzy Money Health mood, Bento cards, Wrapped banner, Timeline)
-2. **Figure 2:** Radial Quick Menu (long-pressing Arep)
-3. **Figure 3:** Tell Arep Sheet showing `"150 jabee gcash"` + expanded **"Why? (Naive Bayes)"** token log-likelihood bars
-4. **Figure 4:** Pasted GCash SMS auto-extraction with reference number
-5. **Figure 5:** Live Online Learning — correcting `"Aling Nena's"` → `Food` and re-testing
-6. **Figure 6:** Arep Brain Sheet — Fuzzy Logic aggregated membership curve, centroid line, and fired Mamdani rules
-7. **Figure 7:** Spending Wrapped 2026 slides and shareable Personality Card
+1. **Figure 1:** Home Screen (Eggy companion hero, fuzzy Money Health mood, quick actions, budget strip, observations, reminders)
+2. **Figure 2:** Ask Eggy Sheet showing `"150 jabee gcash"` + expanded **"Why? (Naive Bayes)"** token log-likelihood bars
+3. **Figure 3:** Pasted GCash SMS auto-extraction with reference number and duplicate protection
+4. **Figure 4:** Live online learning — correcting `"Aling Nena's"` to `Food` and retesting
+5. **Figure 5:** Wallets Screen with accounts, loans/installments, bills, and subscriptions
+6. **Figure 6:** Brain Sheet — fuzzy membership/centroid visualization, fired Mamdani rules, and learned corrections
+7. **Figure 7:** Activity timeline, monthly report, and Spending Wrapped slides
 
 ---
 
@@ -155,7 +159,7 @@ All **48 automated assertions** (`npm run test:nlp`) pass, verifying:
 ### 10.2 Held-Out Classification Benchmark vs. Keyword Baseline
 *(Generated reproducibly via `npm run eval:nlp`, full tables in `docs/eval/results.md`)*
 
-| Task | Keyword-Only Baseline | Arep Naive Bayes Accuracy | Macro-F1 | Gain over Baseline |
+| Task | Keyword-Only Baseline | Eggy Naive Bayes Accuracy | Macro-F1 | Gain over Baseline |
 |---|---:|---:|---:|---:|
 | **Intent Classification** (120 held-out, 10 classes) | 47.5% | **92.5%** | 92.5% | **+45.0 pp** |
 | **Category Classification** (129 held-out, 18 classes) | 64.3% | **93.8%** | 93.6% | **+29.5 pp** |
@@ -173,17 +177,17 @@ Using 20 unseen local merchants (*"Aling Nena's"*, *"Kuya Boy"*, *"Bro Tony Xero
 | 15 | 13 / 20 | **65.0%** |
 | 20 | 16 / 20 | **80.0%** |
 
-Accuracy improved by **+50.0 percentage points** purely from lightweight on-device user corrections, validating Arep's ability to adapt to individual spending vocabularies.
+Accuracy improved by **+50.0 percentage points** purely from lightweight on-device user corrections, validating Eggy's ability to adapt to individual spending vocabularies.
 
 ---
 
 ## 11. Conclusion and Recommendations
 ### Conclusion
-Arep demonstrates that classical, transparent AI methods — specifically an on-device **Multinomial Naive Bayes NLP arepeline** with online learning paired with a supporting **Mamdani Fuzzy Logic** engine — can solve a genuine everyday problem for Filipino students without external cloud LLM APIs, subscriptions, or privacy risks. The system trains in under 30 ms, achieves **92.5%** intent accuracy and **93.8%** category accuracy on held-out Taglish/English tests, adapts rapidly to personal merchants (+50 pp accuracy gain), and makes every AI decision inspectable directly inside a bar-less Android experience.
+Eggy demonstrates that classical, transparent AI methods — specifically an on-device **Multinomial Naive Bayes NLP pipeline** with online learning paired with a supporting **Mamdani Fuzzy Logic** engine — can solve a genuine everyday problem for Filipino students without external cloud LLM APIs, subscriptions, or privacy risks. The system trains in under 30 ms, achieves **92.5%** intent accuracy and **93.8%** category accuracy on held-out Taglish/English tests, adapts rapidly to personal merchants (+50 pp accuracy gain), and makes every AI decision inspectable directly inside a mobile Android experience.
 
 ### Recommendations for Future Work
 1. Add Android `NotificationListenerService` integration (in a custom native build) to auto-detect incoming GCash/Maya/bank push notifications with user permission.
-2. Add voice-to-text input feeding directly into Arep's NLP arepeline for hands-free logging.
+2. Add voice-to-text input feeding directly into Eggy's NLP pipeline for hands-free logging.
 3. Explore TF-IDF weighting or lightweight character n-grams to handle heavier Taglish typos.
 4. Support CSV/PDF bank statement imports and optional encrypted cloud backup.
 

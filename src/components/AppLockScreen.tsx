@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { C, F } from '../theme';
+import { C, F, themedStyles } from '../theme';
 import { authenticateWithBiometrics, isBiometricAvailable, verifyPin, type LockConfig } from '../utils/appLock';
 import { ArepIcon } from './ArepIcons';
 import { ArepLogo } from './BrandMark';
@@ -120,7 +120,7 @@ export const AppLockScreen: React.FC<Props> = ({ config, onUnlocked }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     flex: 1,
     backgroundColor: C.bg,

@@ -2,7 +2,7 @@ import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import type { MedalShape, MedalTier } from '../analytics/achievements';
-import { C, F } from '../theme';
+import { C, F, themedStyles } from '../theme';
 
 const FACE_ICON = require('../../assets/arep/face-icon.png');
 
@@ -24,7 +24,18 @@ export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boo
         </View>
       )}
       <View style={styles.wordWrap}>
-        <Text style={[styles.logoText, { fontSize: size, lineHeight: Math.round(size * 1.1), color: light ? '#FFFFFF' : C.ink }]}>
+        <Text
+          allowFontScaling={false}
+          numberOfLines={1}
+          style={[
+            styles.logoText,
+            {
+              fontSize: size,
+              lineHeight: Math.round(size * 1.32),
+              color: light ? '#FFFFFF' : C.ink,
+            },
+          ]}
+        >
           eggy
         </Text>
         <View
@@ -116,10 +127,10 @@ export const BadgeMedal: React.FC<{
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   markWrap: { overflow: 'hidden', backgroundColor: C.accent },
   wordWrap: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
-  logoText: { fontFamily: F.bold, letterSpacing: -1 },
+  logoText: { fontFamily: F.bold, letterSpacing: -1, includeFontPadding: false },
   logoDot: {},
 });

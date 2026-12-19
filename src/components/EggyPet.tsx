@@ -14,8 +14,9 @@ import {
 } from 'react-native';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import type { Mood } from '../ai/fuzzy/moneyHealth';
-import { C, F } from '../theme';
+import { C, F, themedStyles } from '../theme';
 import type { AvatarId, EggyPetConfig } from '../types';
+import { playPetNoise, playSound } from '../utils/sound';
 
 export type { EggyPetConfig };
 
@@ -144,7 +145,7 @@ const KAOMOJI_FONT =
     ? 'PlusJakartaSans_700Bold, "Noto Sans", "Noto Sans Symbols 2", "Noto Sans Georgian", "Noto Sans Gujarati", "Noto Sans Canadian Aboriginal", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     : F.bold;
 
-type IdleMicroBehavior = 'head_tilt' | 'wiggle' | 'stretch' | 'sleepy';
+type IdleMicroBehavior = 'head_tilt' | 'wiggle' | 'stretch' | 'sleepy' | 'dance' | 'hop';
 
 export function parseEyePair(eyes: string): [string, string] {
   const trimmed = (eyes || '• •').trim();
@@ -300,6 +301,12 @@ function EggyPetComponent({
   const z1Progress = useRef(new Animated.Value(0)).current;
   const z2Progress = useRef(new Animated.Value(0)).current;
 
+  // ── Playful ambient sparkles & tap joy burst ──────────────────────────
+  const twinkleA = useRef(new Animated.Value(0)).current;
+  const twinkleB = useRef(new Animated.Value(0)).current;
+  const twinkleC = useRef(new Animated.Value(0)).current;
+  const joyBurst = useRef(new Animated.Value(0)).current;
+
   // ── Autonomous Horizontal Roaming ─────────────────────────────────────
   const roamX = useRef(new Animated.Value(0)).current;
   const roamXNumRef = useRef(0);
@@ -399,6 +406,36 @@ function EggyPetComponent({
     loop.start();
     return () => loop.stop();
   }, [animate, breath]);
+
+  // 1b. Soft ambient sparkles + twinkles around Eggy while awake
+  useEffect(() => {
+    const vals = [twinkleA, twinkleB, twinkleC];
+    if (!animate) {
+      vals.forEach((v) => v.setValue(0));
+      return;
+    }
+    const loops = vals.map((v, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(i * 620),
+          Animated.timing(v, {
+            toValue: 1,
+            duration: 1350 + i * 160,
+            easing: Easing.inOut(Easing.sin),
+            useNativeDriver: USE_NATIVE,
+          }),
+          Animated.timing(v, {
+            toValue: 0,
+            duration: 1250 + i * 120,
+            easing: Easing.inOut(Easing.sin),
+            useNativeDriver: USE_NATIVE,
+          }),
+        ]),
+      ),
+    );
+    loops.forEach((loop) => loop.start());
+    return () => loops.forEach((loop) => loop.stop());
+  }, [animate, twinkleA, twinkleB, twinkleC]);
 
   // 2. Mood-responsive eye widening + attentive ear perk
   useEffect(() => {
@@ -808,6 +845,127 @@ function EggyPetComponent({
       });
     };
 
+    const runHappyDance = () => {
+      isChoreoActiveRef.current = true;
+      const restL = resolvedMood === 'alert' ? -10 : 0;
+      const restR = resolvedMood === 'alert' ? 10 : 0;
+      const restY = resolvedMood === 'alert' ? -4 : 0;
+
+      const ease = Easing.inOut(Easing.sin);
+      const anim = Animated.parallel([
+        // Smooth two-step side-to-side groove
+        Animated.sequence([
+          Animated.timing(bodyTilt, { toValue: -5.5, duration: 210, easing: ease, useNativeDriver: USE_NATIVE }),
+          Animated.timing(bodyTilt, { toValue: 5.5, duration: 260, easing: ease, useNativeDriver: USE_NATIVE }),
+          Animated.timing(bodyTilt, { toValue: -3, duration: 220, easing: ease, useNativeDriver: USE_NATIVE }),
+          Animated.spring(bodyTilt, { toValue: 0, friction: 8, tension: 90, useNativeDriver: USE_NATIVE }),
+        ]),
+        // Gentle bouncy hops synced with the sway
+        Animated.sequence([
+          Animated.timing(jumpY, { toValue: -10, duration: 190, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE }),
+          Animated.timing(jumpY, { toValue: 0, duration: 210, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE }),
+          Animated.timing(jumpY, { toValue: -7, duration: 165, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE }),
+          Animated.timing(jumpY, { toValue: 0, duration: 200, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE }),
+        ]),
+        Animated.sequence([
+          Animated.parallel([
+            Animated.timing(squashY, { toValue: 1.06, duration: 190, easing: ease, useNativeDriver: USE_NATIVE }),
+            Animated.timing(squashX, { toValue: 0.96, duration: 190, easing: ease, useNativeDriver: USE_NATIVE }),
+          ]),
+          Animated.parallel([
+            Animated.timing(squashY, { toValue: 0.95, duration: 210, easing: ease, useNativeDriver: USE_NATIVE }),
+            Animated.timing(squashX, { toValue: 1.04, duration: 210, easing: ease, useNativeDriver: USE_NATIVE }),
+          ]),
+          Animated.parallel([
+            Animated.spring(squashY, { toValue: 1, friction: 8, tension: 95, useNativeDriver: USE_NATIVE }),
+            Animated.spring(squashX, { toValue: 1, friction: 8, tension: 95, useNativeDriver: USE_NATIVE }),
+          ]),
+        ]),
+        // Ears groove smoothly in counter-phase
+        Animated.sequence([
+          Animated.parallel([
+            Animated.timing(earLRot, { toValue: restL + 10, duration: 210, easing: ease, useNativeDriver: USE_NATIVE }),
+            Animated.timing(earRRot, { toValue: restR - 10, duration: 210, easing: ease, useNativeDriver: USE_NATIVE }),
+            Animated.timing(earLY, { toValue: restY - 2.5, duration: 210, easing: ease, useNativeDriver: USE_NATIVE }),
+            Animated.timing(earRY, { toValue: restY, duration: 210, easing: ease, useNativeDriver: USE_NATIVE }),
+          ]),
+          Animated.parallel([
+            Animated.timing(earLRot, { toValue: restL - 10, duration: 260, easing: ease, useNativeDriver: USE_NATIVE }),
+            Animated.timing(earRRot, { toValue: restR + 10, duration: 260, easing: ease, useNativeDriver: USE_NATIVE }),
+            Animated.timing(earLY, { toValue: restY, duration: 260, easing: ease, useNativeDriver: USE_NATIVE }),
+            Animated.timing(earRY, { toValue: restY - 2.5, duration: 260, easing: ease, useNativeDriver: USE_NATIVE }),
+          ]),
+          Animated.parallel([
+            Animated.spring(earLRot, { toValue: restL, friction: 8, tension: 90, useNativeDriver: USE_NATIVE }),
+            Animated.spring(earRRot, { toValue: restR, friction: 8, tension: 90, useNativeDriver: USE_NATIVE }),
+            Animated.spring(earLY, { toValue: restY, friction: 8, tension: 90, useNativeDriver: USE_NATIVE }),
+            Animated.spring(earRY, { toValue: restY, friction: 8, tension: 90, useNativeDriver: USE_NATIVE }),
+          ]),
+        ]),
+        Animated.sequence([
+          Animated.timing(cheekPulse, { toValue: 1, duration: 220, easing: ease, useNativeDriver: USE_NATIVE }),
+          Animated.delay(300),
+          Animated.timing(cheekPulse, { toValue: 0.35, duration: 420, easing: ease, useNativeDriver: USE_NATIVE }),
+        ]),
+      ]);
+      activeChoreoAnimRef.current = anim;
+      anim.start(() => {
+        isChoreoActiveRef.current = false;
+      });
+    };
+
+    const runLittleHop = () => {
+      isChoreoActiveRef.current = true;
+      const restL = resolvedMood === 'alert' ? -10 : 0;
+      const restR = resolvedMood === 'alert' ? 10 : 0;
+      const ease = Easing.inOut(Easing.sin);
+      const anim = Animated.parallel([
+        // Anticipation crouch -> smooth arc -> soft landing
+        Animated.sequence([
+          Animated.delay(90),
+          Animated.timing(jumpY, { toValue: -14, duration: 210, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE }),
+          Animated.timing(jumpY, { toValue: 0, duration: 230, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE }),
+        ]),
+        // Single unified squashY & squashX timeline (no conflicting tracks)
+        Animated.sequence([
+          Animated.parallel([
+            Animated.timing(squashY, { toValue: 0.92, duration: 90, easing: ease, useNativeDriver: USE_NATIVE }),
+            Animated.timing(squashX, { toValue: 1.07, duration: 90, easing: ease, useNativeDriver: USE_NATIVE }),
+          ]),
+          Animated.parallel([
+            Animated.timing(squashY, { toValue: 1.08, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE }),
+            Animated.timing(squashX, { toValue: 0.94, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE }),
+          ]),
+          Animated.parallel([
+            Animated.timing(squashY, { toValue: 0.95, duration: 170, easing: ease, useNativeDriver: USE_NATIVE }),
+            Animated.timing(squashX, { toValue: 1.04, duration: 170, easing: ease, useNativeDriver: USE_NATIVE }),
+          ]),
+          Animated.parallel([
+            Animated.spring(squashY, { toValue: 1, friction: 8, tension: 95, useNativeDriver: USE_NATIVE }),
+            Animated.spring(squashX, { toValue: 1, friction: 8, tension: 95, useNativeDriver: USE_NATIVE }),
+          ]),
+        ]),
+        Animated.sequence([
+          Animated.timing(earLY, { toValue: -4.5, duration: 180, easing: ease, useNativeDriver: USE_NATIVE }),
+          Animated.timing(earRY, { toValue: -5, duration: 130, useNativeDriver: USE_NATIVE }),
+          Animated.parallel([
+            Animated.spring(earLY, { toValue: 0, friction: 6, tension: 125, useNativeDriver: USE_NATIVE }),
+            Animated.spring(earRY, { toValue: 0, friction: 6, tension: 125, useNativeDriver: USE_NATIVE }),
+            Animated.spring(earLRot, { toValue: restL, friction: 6, tension: 125, useNativeDriver: USE_NATIVE }),
+            Animated.spring(earRRot, { toValue: restR, friction: 6, tension: 125, useNativeDriver: USE_NATIVE }),
+          ]),
+        ]),
+        Animated.sequence([
+          Animated.timing(cheekPulse, { toValue: 0.95, duration: 150, useNativeDriver: USE_NATIVE }),
+          Animated.timing(cheekPulse, { toValue: 0.35, duration: 380, useNativeDriver: USE_NATIVE }),
+        ]),
+      ]);
+      activeChoreoAnimRef.current = anim;
+      anim.start(() => {
+        isChoreoActiveRef.current = false;
+      });
+    };
+
     const runSleepyMoment = () => {
       isChoreoActiveRef.current = true;
       isSleepyRef.current = true;
@@ -875,14 +1033,16 @@ function EggyPetComponent({
     };
 
     const scheduleChoreo = () => {
-      const delay = 3500 + Math.round(Math.random() * 3000);
+      const delay = 4200 + Math.round(Math.random() * 3600);
       timer = setTimeout(() => {
         if (!mountedRef.current) return;
         if (!isJumpingRef.current && !isSleepyRef.current && !isChoreoActiveRef.current && !isRoamingRef.current) {
           const pool: IdleMicroBehavior[] =
             resolvedMood === 'calm'
-              ? ['head_tilt', 'wiggle', 'stretch', 'sleepy']
-              : ['head_tilt', 'wiggle', 'stretch'];
+              ? ['head_tilt', 'wiggle', 'stretch', 'dance', 'hop', 'sleepy']
+              : resolvedMood === 'happy' || resolvedMood === 'celebrating'
+                ? ['head_tilt', 'wiggle', 'stretch', 'dance', 'hop']
+                : ['head_tilt', 'wiggle', 'stretch'];
           const choices = pool.filter((b) => b !== lastBehaviorRef.current);
           const pick = choices[Math.floor(Math.random() * choices.length)] ?? 'head_tilt';
           lastBehaviorRef.current = pick;
@@ -890,6 +1050,8 @@ function EggyPetComponent({
           if (pick === 'head_tilt') runHeadTilt();
           else if (pick === 'wiggle') runPlayfulWiggle();
           else if (pick === 'stretch') runCozyStretch();
+          else if (pick === 'dance') runHappyDance();
+          else if (pick === 'hop') runLittleHop();
           else runSleepyMoment();
         }
         scheduleChoreo();
@@ -912,6 +1074,7 @@ function EggyPetComponent({
     earRY,
     eyeX,
     eyeY,
+    jumpY,
     resolvedMood,
     squashX,
     squashY,
@@ -971,6 +1134,17 @@ function EggyPetComponent({
     };
   }, [activeBubble, bubbleAnim, mouthScaleY, mouthY]);
 
+  const triggerJoyBurst = useCallback(() => {
+    joyBurst.stopAnimation();
+    joyBurst.setValue(0);
+    Animated.timing(joyBurst, {
+      toValue: 1,
+      duration: 760,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: USE_NATIVE,
+    }).start();
+  }, [joyBurst]);
+
   // 8. Cartoon Squash -> Elastic Jump -> Land Squash -> Settle + Ear Perk!
   const playJumpReaction = useCallback(
     (doubleHop = false) => {
@@ -981,6 +1155,7 @@ function EggyPetComponent({
       if (jumpResetRef.current) clearTimeout(jumpResetRef.current);
       isJumpingRef.current = true;
       setIsJumping(true);
+      triggerJoyBurst();
 
       const singleJump = () =>
         Animated.parallel([
@@ -1054,7 +1229,7 @@ function EggyPetComponent({
         jumpResetRef.current = null;
       }, doubleHop ? 1250 : 820);
     },
-    [bodyTilt, cancelSleepy, cheekPulse, earLRot, earLY, earRRot, earRY, jumpY, squashX, squashY],
+    [bodyTilt, cancelSleepy, cheekPulse, earLRot, earLY, earRRot, earRY, jumpY, squashX, squashY, triggerJoyBurst],
   );
 
   // React whenever reactionTrigger increments (e.g. transaction saved!)
@@ -1258,10 +1433,39 @@ function EggyPetComponent({
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
+    playPetNoise(resolvedMood === 'celebrating');
     playJumpReaction(false);
     onInteract?.('pet');
     onPress?.();
-  }, [interactive, onInteract, onPress, playJumpReaction]);
+  }, [interactive, onInteract, onPress, playJumpReaction, resolvedMood]);
+
+  // Cozy long-press "pet/rub" — soft squish, blush, purr & hearts
+  const handleLongPress = useCallback(() => {
+    if (!interactive) return;
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft).catch(() => {});
+    }
+    playSound('purr');
+    triggerJoyBurst();
+    Animated.parallel([
+      Animated.sequence([
+        Animated.parallel([
+          Animated.timing(squashY, { toValue: 0.9, duration: 180, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+          Animated.timing(squashX, { toValue: 1.09, duration: 180, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+        ]),
+        Animated.parallel([
+          Animated.spring(squashY, { toValue: 1, friction: 7, tension: 85, useNativeDriver: USE_NATIVE }),
+          Animated.spring(squashX, { toValue: 1, friction: 7, tension: 85, useNativeDriver: USE_NATIVE }),
+        ]),
+      ]),
+      Animated.sequence([
+        Animated.timing(cheekPulse, { toValue: 1, duration: 220, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+        Animated.delay(450),
+        Animated.timing(cheekPulse, { toValue: 0.35, duration: 480, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+      ]),
+    ]).start();
+    onInteract?.('pet');
+  }, [cheekPulse, interactive, onInteract, squashX, squashY, triggerJoyBurst]);
 
   const handleStageLayout = useCallback((e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
@@ -1329,6 +1533,24 @@ function EggyPetComponent({
     extrapolate: 'clamp',
   });
 
+  // ── Ambient twinkle + celebration burst interpolation ────────────────
+  const ambientOpacity = (v: Animated.Value) =>
+    v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.15, 0.75, 0.15] });
+  const ambientLift = (v: Animated.Value) =>
+    v.interpolate({ inputRange: [0, 1], outputRange: [0, -7] });
+  const ambientScale = (v: Animated.Value) =>
+    v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.75, 1.05, 0.8] });
+
+  const burstOpacity = joyBurst.interpolate({
+    inputRange: [0, 0.12, 0.62, 1],
+    outputRange: [0, 1, 0.72, 0],
+  });
+  const burstLift = joyBurst.interpolate({ inputRange: [0, 1], outputRange: [0, -40] });
+  const burstScale = joyBurst.interpolate({
+    inputRange: [0, 0.25, 1],
+    outputRange: [0.35, 1.15, 0.82],
+  });
+
   // ── Optical typography sizing ─────────────────────────────────────────
   const glyphSize = Math.max(22, Math.round(size * 0.245));
   const earSize = Math.round(glyphSize * 1.03);
@@ -1357,6 +1579,72 @@ function EggyPetComponent({
         },
       ]}
     >
+      {/* Soft ambient sparkles orbiting Eggy */}
+      {!isSleepy ? (
+        <View pointerEvents="none" style={styles.ambientLayer}>
+          <Animated.Text
+            selectable={false}
+            style={[
+              styles.ambientGlyph,
+              styles.ambientA,
+              { color: cfg.accent, opacity: ambientOpacity(twinkleA), transform: [{ translateY: ambientLift(twinkleA) }, { scale: ambientScale(twinkleA) }] },
+            ]}
+          >
+            ✦
+          </Animated.Text>
+          <Animated.Text
+            selectable={false}
+            style={[
+              styles.ambientGlyph,
+              styles.ambientB,
+              { color: C.accent, opacity: ambientOpacity(twinkleB), transform: [{ translateY: ambientLift(twinkleB) }, { scale: ambientScale(twinkleB) }] },
+            ]}
+          >
+            ✧
+          </Animated.Text>
+          <Animated.Text
+            selectable={false}
+            style={[
+              styles.ambientGlyph,
+              styles.ambientC,
+              { color: C.ink3, opacity: ambientOpacity(twinkleC), transform: [{ translateY: ambientLift(twinkleC) }, { scale: ambientScale(twinkleC) }] },
+            ]}
+          >
+            ✦
+          </Animated.Text>
+        </View>
+      ) : null}
+
+      {/* Joy burst — little hearts, notes & sparkles on every tap or celebration */}
+      <Animated.View pointerEvents="none" style={styles.burstLayer}>
+        {([
+          ['✦', -44, -16, 16, cfg.accent, 0],
+          ['♥', 42, -20, 14, '#F472B6', 0.05],
+          ['♪', -28, -34, 15, C.accent, 0.08],
+          ['✧', 26, -38, 17, C.amber, 0.03],
+        ] as const).map(([glyph, dx, _dy, fs, color], i) => (
+          <Animated.Text
+            key={i}
+            selectable={false}
+            style={[
+              styles.burstGlyph,
+              {
+                fontSize: fs,
+                color,
+                opacity: burstOpacity,
+                transform: [
+                  { translateX: dx },
+                  { translateY: burstLift },
+                  { scale: burstScale },
+                ],
+              },
+            ]}
+          >
+            {glyph}
+          </Animated.Text>
+        ))}
+      </Animated.View>
+
       {/* Dynamic soft ground shadow — tracks roaming & pulses softly on every hop! */}
       <Animated.View
         pointerEvents="none"
@@ -1691,6 +1979,8 @@ function EggyPetComponent({
       {interactive ? (
         <Pressable
           onPress={handleTap}
+          onLongPress={handleLongPress}
+          delayLongPress={360}
           accessibilityRole="button"
           accessibilityLabel={`Tap Eggy ${formatKaomojiString(cfg)}`}
           style={[
@@ -1858,7 +2148,7 @@ export function EggyAvatar({ pet, bgId = 'shiba', size = 44 }: EggyAvatarProps):
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   stageRoot: {
     alignItems: 'center',
     justifyContent: 'flex-end',
@@ -1938,6 +2228,38 @@ const styles = StyleSheet.create({
     position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  ambientLayer: {
+    position: 'absolute',
+    top: -8,
+    left: -12,
+    right: -12,
+    bottom: 0,
+    zIndex: 2,
+  },
+  ambientGlyph: {
+    position: 'absolute',
+    fontFamily: F.bold,
+    includeFontPadding: false,
+  },
+  ambientA: { top: 18, left: 6, fontSize: 15 },
+  ambientB: { top: 34, right: 8, fontSize: 12 },
+  ambientC: { top: 4, right: 28, fontSize: 10 },
+  burstLayer: {
+    position: 'absolute',
+    top: '42%',
+    left: '50%',
+    width: 0,
+    height: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 5,
+  },
+  burstGlyph: {
+    position: 'absolute',
+    fontFamily: F.bold,
+    includeFontPadding: false,
+    textAlign: 'center',
   },
   sleepyZAnchor: {
     position: 'absolute',

@@ -1,6 +1,8 @@
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useShallow } from 'zustand/react/shallow';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -15,6 +17,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
   Circle,
   Defs,
@@ -37,9 +40,11 @@ import { ArepLogo, BadgeMedal } from '../components/BrandMark';
 import { AVATAR_BG_COLORS, DEFAULT_PET, EggyAvatar } from '../components/EggyPet';
 import { Sheet } from '../components/Sheet';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import type { AvatarId, EggyPetConfig, Goal, ProfileCardTheme } from '../types';
-import { compactPeso, dayLabel, peso } from '../utils/format';
+import { effectiveMonthlyBudget as getEffectiveMonthlyBudget } from '../utils/budget';
+import { compactPeso, dayLabel, monthBounds, peso, sanitizeHandle } from '../utils/format';
+import { useNow } from '../utils/useNow';
 
 const webNoOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null;
 const USE_NATIVE_FLIP = Platform.OS !== 'web';
@@ -294,18 +299,46 @@ export const ProfileScreen: React.FC<Props> = ({
     petCount,
     customizedPet,
     smsCount,
-    transferCount,
     billPaidCount,
     loanSettledCount,
     updateProfile,
     togglePinnedBadge,
+    addHighlight,
+    removeHighlight,
     addGoal,
     contributeGoal,
     withdrawGoal,
     goalContributions,
     deleteGoal,
     triggerFeedback,
-  } = usePipStore();
+  } = usePipStore(
+    useShallow((s) => ({
+      profile: s.profile,
+      wallets: s.wallets,
+      transactions: s.transactions,
+      goals: s.goals,
+      loans: s.loans,
+      subscriptions: s.subscriptions,
+      bills: s.bills,
+      budgets: s.budgets,
+      corrections: s.corrections,
+      petCount: s.petCount,
+      customizedPet: s.customizedPet,
+      smsCount: s.smsCount,
+      billPaidCount: s.billPaidCount,
+      loanSettledCount: s.loanSettledCount,
+      updateProfile: s.updateProfile,
+      togglePinnedBadge: s.togglePinnedBadge,
+      addHighlight: s.addHighlight,
+      removeHighlight: s.removeHighlight,
+      addGoal: s.addGoal,
+      contributeGoal: s.contributeGoal,
+      withdrawGoal: s.withdrawGoal,
+      goalContributions: s.goalContributions,
+      deleteGoal: s.deleteGoal,
+      triggerFeedback: s.triggerFeedback,
+    })),
+  );
 
   // Interactive 3D Virtual Card flip & lens
   const [cardLens, setCardLens] = useState<CardLens>('balance');
@@ -335,6 +368,7 @@ export const ProfileScreen: React.FC<Props> = ({
   const [gName, setGName] = useState('');
   const [gTarget, setGTarget] = useState('');
   const [gInitial, setGInitial] = useState('');
+  const [gWalletId, setGWalletId] = useState('');
 
   const [fundGoal, setFundGoal] = useState<Goal | null>(null);
   const [fundMode, setFundMode] = useState<'contribute' | 'withdraw'>('contribute');
@@ -347,7 +381,8 @@ export const ProfileScreen: React.FC<Props> = ({
   const [achCategory, setAchCategory] = useState<'all' | AchievementCategory>('all');
   const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
 
-  const now = useMemo(() => new Date(), [transactions.length]);
+  const insets = useSafeAreaInsets();
+  const now = useNow();
 
   const netBalance = useMemo(
     () => wallets.filter((w) => w.type !== 'credit').reduce((a, w) => a + w.balance, 0),
@@ -355,12 +390,14 @@ export const ProfileScreen: React.FC<Props> = ({
   );
 
   const monthStats = useMemo(() => {
-    const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const { start, end } = monthBounds(now);
+    const nowMs = now.getTime();
     let spent = 0;
     let received = 0;
     let count = 0;
     for (const t of transactions) {
-      if (new Date(t.date).getTime() >= start) {
+      const ts = new Date(t.date).getTime();
+      if (ts >= start && ts < end && ts <= nowMs) {
         count += 1;
         if (t.kind === 'expense') spent += t.amount;
         else if (t.kind === 'income') received += t.amount;
@@ -371,10 +408,10 @@ export const ProfileScreen: React.FC<Props> = ({
     return { spent, received, count, daysLeft };
   }, [transactions, now]);
 
-  const effectiveMonthlyBudget = useMemo(() => {
-    if (profile.monthlyBudget > 0) return profile.monthlyBudget;
-    return budgets.reduce((a, b) => a + b.limit, 0);
-  }, [profile.monthlyBudget, budgets]);
+  const effectiveMonthlyBudget = useMemo(
+    () => getEffectiveMonthlyBudget(profile.monthlyBudget, budgets),
+    [profile, budgets],
+  );
 
   const monthlyLeft = effectiveMonthlyBudget > 0 ? effectiveMonthlyBudget - monthStats.spent : null;
   const dailySafePace =
@@ -398,7 +435,7 @@ export const ProfileScreen: React.FC<Props> = ({
         petCount,
         customizedPet,
         smsCount,
-        transferCount,
+        transferCount: transactions.filter((t) => t.kind === 'transfer').length,
         billPaidCount,
         loanSettledCount,
       }),
@@ -415,7 +452,6 @@ export const ProfileScreen: React.FC<Props> = ({
       petCount,
       customizedPet,
       smsCount,
-      transferCount,
       billPaidCount,
       loanSettledCount,
     ],
@@ -604,6 +640,16 @@ export const ProfileScreen: React.FC<Props> = ({
     reader.readAsDataURL(file);
   };
 
+  const persistNativePhoto = async (uri: string) => {
+    const dir = `${FileSystem.documentDirectory}profile/`;
+    await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+    const clean = uri.split('?')[0];
+    const ext = clean.split('.').pop()?.toLowerCase() || 'jpg';
+    const dest = `${dir}profile-${Date.now()}.${ext}`;
+    await FileSystem.copyAsync({ from: uri, to: dest });
+    return dest;
+  };
+
   const handlePickPhoto = async () => {
     if (Platform.OS === 'web') {
       webFileInputRef.current?.click();
@@ -625,11 +671,9 @@ export const ProfileScreen: React.FC<Props> = ({
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.65,
-        base64: true,
       });
       if (!result.canceled && result.assets?.[0]) {
-        const asset = result.assets[0];
-        const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+        const uri = await persistNativePhoto(result.assets[0].uri);
         if (uri) applyUploadedPhoto(uri);
       }
     } catch {
@@ -660,7 +704,7 @@ export const ProfileScreen: React.FC<Props> = ({
   }, [openEditSignal]);
 
   const saveProfile = () => {
-    const cleanHandle = handleVal.replace(/^@+/, '').replace(/\s+/g, '').toLowerCase();
+    const cleanHandle = sanitizeHandle(handleVal);
     const parsedBudget = parseFloat(budgetVal.replace(/,/g, ''));
     updateProfile({
       name: nameVal.trim(),
@@ -686,7 +730,15 @@ export const ProfileScreen: React.FC<Props> = ({
       setAddingHighlight(false);
       return;
     }
-    updateProfile({ highlights: [...current, note].slice(0, 8) });
+    if (current.length >= 6) {
+      triggerFeedback({
+        title: 'Highlight limit reached',
+        subtitle: 'Remove one before pinning another.',
+        kind: 'warning',
+      });
+      return;
+    }
+    addHighlight(note);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     triggerFeedback({ title: 'Highlight pinned', subtitle: note, kind: 'success' });
     setHighlightInput('');
@@ -694,8 +746,7 @@ export const ProfileScreen: React.FC<Props> = ({
   };
 
   const handleRemoveHighlight = (note: string) => {
-    const next = (profile.highlights ?? []).filter((h) => h !== note);
-    updateProfile({ highlights: next });
+    removeHighlight(note);
     Haptics.selectionAsync().catch(() => {});
     triggerFeedback({ title: 'Highlight removed', subtitle: note, kind: 'info' });
   };
@@ -708,24 +759,42 @@ export const ProfileScreen: React.FC<Props> = ({
       triggerFeedback({ title: 'Enter a goal name and target', kind: 'warning' });
       return;
     }
-    addGoal({
-      name: cleanName,
-      emoji: '',
-      target: targetAmt,
-      saved: Math.max(0, initialAmt),
-    });
+    if (initialAmt > 0 && wallets.length === 0) {
+      triggerFeedback({ title: 'Add a wallet first', subtitle: 'Starting savings need an account to come from.', kind: 'warning' });
+      return;
+    }
+    const starting = Math.min(Math.max(0, initialAmt), targetAmt);
+    addGoal(
+      {
+        name: cleanName,
+        emoji: '',
+        target: targetAmt,
+        saved: starting,
+      },
+      starting > 0 && gWalletId ? gWalletId : undefined,
+    );
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     setGName('');
     setGTarget('');
     setGInitial('');
+    setGWalletId('');
     setNewGoalOpen(false);
+  };
+
+  const openNewGoal = () => {
+    setGName('');
+    setGTarget('');
+    setGInitial('');
+    setGWalletId(wallets[0]?.id ?? '');
+    setNewGoalOpen(true);
   };
 
   const openGoalFund = (g: Goal, mode: 'contribute' | 'withdraw') => {
     Haptics.selectionAsync().catch(() => {});
     setConfirmGoalId(null);
     setFundGoal(g);
-    setFundMode(mode);
+    const remaining = Math.max(0, g.target - g.saved);
+    setFundMode(mode === 'contribute' && remaining <= 0 ? 'withdraw' : mode);
     setFundAmt('');
     setFundWalletId(wallets[0]?.id ?? '');
   };
@@ -751,6 +820,19 @@ export const ProfileScreen: React.FC<Props> = ({
       }
       withdrawGoal(fundGoal.id, amt, fundWalletId || undefined);
     } else {
+      const remaining = Math.max(0, fundGoal.target - fundGoal.saved);
+      if (remaining <= 0) {
+        triggerFeedback({ title: 'Goal already fully funded', subtitle: fundGoal.name, kind: 'info' });
+        return;
+      }
+      if (amt > remaining) {
+        triggerFeedback({
+          title: 'More than remaining target',
+          subtitle: `${peso(remaining)} left to reach ${fundGoal.name}`,
+          kind: 'warning',
+        });
+        return;
+      }
       contributeGoal(fundGoal.id, amt, fundWalletId || undefined);
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -764,14 +846,22 @@ export const ProfileScreen: React.FC<Props> = ({
   );
 
   const fundAmount = parseFloat(fundAmt.replace(/,/g, '')) || 0;
+  const fundRemaining = fundGoal ? Math.max(0, fundGoal.target - fundGoal.saved) : 0;
   const fundOverSaved = fundMode === 'withdraw' && !!fundGoal && fundAmount > fundGoal.saved;
-  const fundCanSubmit = fundAmount > 0 && !fundOverSaved;
+  const fundOverTarget = fundMode === 'contribute' && !!fundGoal && fundAmount > fundRemaining;
+  const fundCanSubmit = fundAmount > 0 && !fundOverSaved && !fundOverTarget;
   const fundPresets = useMemo(() => {
     if (fundMode === 'withdraw' && fundGoal) {
       const max = fundGoal.saved;
       return Array.from(new Set([100, 500, 1000, max].filter((a) => a > 0 && a <= max))).sort(
         (a, b) => a - b,
       );
+    }
+    if (fundGoal) {
+      const remaining = Math.max(0, fundGoal.target - fundGoal.saved);
+      return Array.from(
+        new Set([...CONTRIBUTE_PRESETS.filter((a) => a < remaining), remaining].filter((a) => a > 0)),
+      ).sort((a, b) => a - b);
     }
     return CONTRIBUTE_PRESETS;
   }, [fundMode, fundGoal]);
@@ -857,7 +947,10 @@ export const ProfileScreen: React.FC<Props> = ({
         </Pressable>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.scroll, { paddingBottom: 82 + insets.bottom }]}
+      >
         {/* Interactive 3D Flippable Virtual Member Card */}
         <View style={styles.cardStage}>
           {Platform.OS === 'web' ? (
@@ -1055,22 +1148,6 @@ export const ProfileScreen: React.FC<Props> = ({
                   Member · •••• {cardLast4}
                 </Text>
 
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation?.();
-                    toggleCardFlip();
-                  }}
-                  style={[
-                    styles.flipPill,
-                    { backgroundColor: activeTheme.surface, borderColor: activeTheme.line },
-                  ]}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Flip card to back"
-                >
-                  <Text style={[styles.flipPillTxt, { color: activeTheme.ink }]}>Flip</Text>
-                  <ArepIcon name="repeat" size={12} color={activeTheme.ink} />
-                </Pressable>
               </View>
             </Pressable>
           </Animated.View>
@@ -1136,6 +1213,12 @@ export const ProfileScreen: React.FC<Props> = ({
             />
             <View pointerEvents="none" style={[styles.cardBevel, { borderColor: activeTheme.edgeLight }]} />
 
+            <Pressable
+              onPress={flipFront}
+              style={styles.cardBackPress}
+              accessibilityRole="button"
+              accessibilityLabel="Flip card back to front"
+            >
             <View style={[styles.magStripe, { backgroundColor: activeTheme.stripeBg }]}>
               <LinearGradient
                 colors={['rgba(255, 255, 255, 0.14)', 'rgba(255, 255, 255, 0)', 'rgba(0, 0, 0, 0.35)'] as const}
@@ -1158,7 +1241,10 @@ export const ProfileScreen: React.FC<Props> = ({
                 <View style={styles.backBioHead}>
                   <Text style={[styles.backKicker, { color: activeTheme.muted }]}>Profile</Text>
                   <Pressable
-                    onPress={handlePickPhoto}
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      handlePickPhoto();
+                    }}
                     hitSlop={8}
                     accessibilityRole="button"
                     accessibilityLabel={profile.photoUri ? 'Change profile photo' : 'Upload profile photo'}
@@ -1230,7 +1316,8 @@ export const ProfileScreen: React.FC<Props> = ({
 
               <View style={styles.backActionsRow}>
                 <Pressable
-                  onPress={() => {
+                  onPress={(e) => {
+                    e.stopPropagation?.();
                     if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
                     openEditor();
                   }}
@@ -1246,7 +1333,8 @@ export const ProfileScreen: React.FC<Props> = ({
                 </Pressable>
 
                 <Pressable
-                  onPress={() => {
+                  onPress={(e) => {
+                    e.stopPropagation?.();
                     if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
                     onCustomizePet();
                   }}
@@ -1263,21 +1351,9 @@ export const ProfileScreen: React.FC<Props> = ({
                   </Text>
                 </Pressable>
 
-                <Pressable
-                  onPress={flipFront}
-                  style={({ pressed }) => [
-                    styles.backFlipPill,
-                    { backgroundColor: activeTheme.surface, borderColor: activeTheme.line },
-                    pressed && styles.pressed,
-                  ]}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel="Flip card back to front"
-                >
-                  <ArepIcon name="repeat" size={14} color={activeTheme.ink} />
-                </Pressable>
               </View>
             </View>
+            </Pressable>
           </Animated.View>
         </View>
 
@@ -1291,7 +1367,7 @@ export const ProfileScreen: React.FC<Props> = ({
             <Pressable
               onPress={() => {
                 Haptics.selectionAsync().catch(() => {});
-                setNewGoalOpen(true);
+                openNewGoal();
               }}
               style={({ pressed }) => [styles.addTagBtn, pressed && styles.pressed]}
               hitSlop={6}
@@ -1304,7 +1380,7 @@ export const ProfileScreen: React.FC<Props> = ({
 
           {goals.length === 0 ? (
             <Pressable
-              onPress={() => setNewGoalOpen(true)}
+              onPress={() => openNewGoal()}
               style={({ pressed }) => [styles.emptyTextCard, pressed && styles.emptyTextCardPressed]}
               accessibilityRole="button"
             >
@@ -1763,6 +1839,35 @@ export const ProfileScreen: React.FC<Props> = ({
           </View>
         </View>
 
+        {wallets.length > 0 && (
+          <>
+            <Text style={styles.fKicker}>DEDUCT STARTING SAVED FROM</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.walletPickRow}>
+              <Pressable
+                onPress={() => setGWalletId('')}
+                style={[styles.walletPickBtn, gWalletId === '' && styles.walletPickBtnOn]}
+              >
+                <Text style={[styles.walletPickTxt, gWalletId === '' && styles.walletPickTxtOn]}>
+                  Don't deduct
+                </Text>
+              </Pressable>
+              {wallets.map((w) => {
+                const on = gWalletId === w.id;
+                return (
+                  <Pressable
+                    key={w.id}
+                    onPress={() => setGWalletId(w.id)}
+                    style={[styles.walletPickBtn, on && styles.walletPickBtnOn]}
+                  >
+                    <BankLogo name={w.name} color={w.color} size={18} rounded={5} />
+                    <Text style={[styles.walletPickTxt, on && styles.walletPickTxtOn]}>{w.name}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </>
+        )}
+
         <Pressable onPress={handleCreateGoal} style={styles.saveBtn}>
           <Text style={styles.saveBtnTxt}>Create goal</Text>
         </Pressable>
@@ -1798,9 +1903,11 @@ export const ProfileScreen: React.FC<Props> = ({
                   : fundAmount > 0
                     ? `Withdraw ${peso(fundAmount)}`
                     : 'Withdraw from goal'
-                : fundAmount > 0
-                  ? `Add ${peso(fundAmount)} to goal`
-                  : 'Add contribution'}
+                : fundOverTarget
+                  ? 'Amount exceeds remaining target'
+                  : fundAmount > 0
+                    ? `Add ${peso(fundAmount)} to goal`
+                    : 'Add contribution'}
             </Text>
           </Pressable>
         }
@@ -1808,7 +1915,9 @@ export const ProfileScreen: React.FC<Props> = ({
         <View style={styles.goalModeRow}>
           {(['contribute', 'withdraw'] as const).map((mode) => {
             const on = fundMode === mode;
-            const disabled = mode === 'withdraw' && (fundGoal?.saved ?? 0) <= 0;
+            const disabled =
+              (mode === 'withdraw' && (fundGoal?.saved ?? 0) <= 0) ||
+              (mode === 'contribute' && fundRemaining <= 0);
             return (
               <Pressable
                 key={mode}
@@ -1850,10 +1959,11 @@ export const ProfileScreen: React.FC<Props> = ({
                 onPress={() => {
                   Haptics.selectionAsync().catch(() => {});
                   const cur = parseFloat(fundAmt.replace(/,/g, '')) || 0;
-                  const next =
-                    fundMode === 'withdraw' && fundGoal
-                      ? Math.min(fundGoal.saved, cur + amt)
-                      : cur + amt;
+                  const cap =
+                    fundMode === 'withdraw'
+                      ? fundGoal?.saved ?? 0
+                      : fundRemaining;
+                  const next = Math.min(cap, cur + amt);
                   setFundAmt(next > 0 ? String(next) : '');
                 }}
                 style={styles.ideaChip}
@@ -2100,7 +2210,7 @@ export const ProfileScreen: React.FC<Props> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: { flex: 1, backgroundColor: C.bg },
   topBar: {
     flexDirection: 'row',
@@ -2281,19 +2391,6 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     lineHeight: 14,
   },
-  flipPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  flipPillTxt: {
-    fontFamily: F.semi,
-    fontSize: 11,
-  },
 
   /* Back of Virtual Card */
   magStripe: {
@@ -2309,6 +2406,9 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     letterSpacing: 0.2,
     opacity: 0.7,
+  },
+  cardBackPress: {
+    flex: 1,
   },
   cardBackBody: {
     flex: 1,
@@ -2394,14 +2494,6 @@ const styles = StyleSheet.create({
   backActionSecondaryTxt: {
     fontFamily: F.semi,
     fontSize: 11.5,
-  },
-  backFlipPill: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 
   /* Sections */

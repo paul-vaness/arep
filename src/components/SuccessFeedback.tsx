@@ -1,10 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { usePipStore } from '../store/usePipStore';
-import { C, F } from '../theme';
+import { C, F, themedStyles } from '../theme';
 import type { FeedbackToast } from '../types';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -24,7 +23,6 @@ const KIND_COLOR: Record<NonNullable<FeedbackToast['kind']>, string> = {
  * draws an animated SVG checkmark stroke with an expanding halo ring, and auto-dismisses.
  */
 export function SuccessFeedback(): React.JSX.Element | null {
-  const insets = useSafeAreaInsets();
   const feedback = usePipStore((s) => s.feedback);
   const clearFeedback = usePipStore((s) => s.clearFeedback);
 
@@ -156,7 +154,7 @@ export function SuccessFeedback(): React.JSX.Element | null {
   if (!displayed) return null;
 
   const accent = KIND_COLOR[displayed.kind ?? 'success'];
-  const topOffset = Math.max(insets.top, 12) + 8;
+  const topOffset = 10;
 
   return (
     <View pointerEvents="box-none" style={[styles.host, { top: topOffset }]}>
@@ -249,7 +247,7 @@ export function SuccessFeedback(): React.JSX.Element | null {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   host: {
     position: 'absolute',
     left: 16,

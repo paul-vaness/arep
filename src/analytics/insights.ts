@@ -4,7 +4,8 @@
  */
 import { nextBillDue } from '../ai/fuzzy/moneyHealth';
 import type { Bill, Budget, Category, Goal, Loan, Personality, Subscription, Transaction, UserProfile, Wallet } from '../types';
-import { DAY, MONTHS_LONG, WEEKDAYS_LONG, dueLabel, peso, startOfDay } from '../utils/format';
+import { effectiveMonthlyBudget } from '../utils/budget';
+import { DAY, MONTHS_LONG, WEEKDAYS_LONG, dueLabel, monthBounds, peso, startOfDay } from '../utils/format';
 
 export interface QuickLogItem {
   label: string;
@@ -270,10 +271,12 @@ export function getReminders(
     }
   }
 
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const { start: monthStart, end: monthEnd } = monthBounds(now);
+  const nowMs = now.getTime();
   const byCat = new Map<string, number>();
   for (const tx of s.transactions) {
-    if (tx.kind === 'expense' && new Date(tx.date).getTime() >= monthStart) {
+    const ts = new Date(tx.date).getTime();
+    if (tx.kind === 'expense' && ts >= monthStart && ts < monthEnd && ts <= nowMs) {
       byCat.set(tx.category, (byCat.get(tx.category) ?? 0) + tx.amount);
     }
   }
@@ -364,10 +367,14 @@ export function computeHabits(
   let peakH = 0;
   for (let h = 1; h < 24; h++) if (hourCounts[h] > hourCounts[peakH]) peakH = h;
 
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const { start: monthStart, end: monthEnd, daysInMonth } = monthBounds(now);
+  const nowMs = now.getTime();
   const daysElapsed = Math.max(1, now.getDate());
-  const monthExpenses = expenses.filter((t) => new Date(t.date).getTime() >= monthStart);
+  const inMonthUpToNow = (t: Transaction) => {
+    const ts = new Date(t.date).getTime();
+    return ts >= monthStart && ts < monthEnd && ts <= nowMs;
+  };
+  const monthExpenses = expenses.filter(inMonthUpToNow);
   const monthTotal = monthExpenses.reduce((a, t) => a + t.amount, 0);
   const dailyAvg = monthTotal / daysElapsed;
   const monthForecast = safeRound(dailyAvg * daysInMonth);
@@ -433,8 +440,8 @@ export function computeHabits(
     cursor -= DAY;
   }
 
-  // Count zero-spend days only from the user's earliest activity date in this month onward
-  const monthTxs = transactions.filter((t) => new Date(t.date).getTime() >= monthStart);
+  // Count completed zero-spend days only from the user's earliest activity day this month
+  const monthTxs = transactions.filter(inMonthUpToNow);
   let noSpendDaysThisMonth = 0;
   if (monthTxs.length > 0) {
     const earliestDay = monthTxs.reduce(
@@ -442,7 +449,7 @@ export function computeHabits(
       now.getDate(),
     );
     const expDaySet = new Set(monthExpenses.map((t) => new Date(t.date).getDate()));
-    for (let d = earliestDay; d <= now.getDate(); d++) {
+    for (let d = earliestDay; d < now.getDate(); d++) {
       if (!expDaySet.has(d)) noSpendDaysThisMonth++;
     }
   }
@@ -750,8 +757,7 @@ export function getSmartObservations(
     });
   }
 
-  const catBudgetSum = s.budgets.reduce((a, b) => a + b.limit, 0);
-  const totalBudget = catBudgetSum > 0 ? catBudgetSum : Math.max(0, s.monthlyBudget ?? 0);
+  const totalBudget = effectiveMonthlyBudget(s.monthlyBudget, s.budgets);
   if (totalBudget > 0 && habits.monthForecast > 0) {
     const diff = totalBudget - habits.monthForecast;
     out.push({
@@ -803,8 +809,12 @@ export function getSmartObservations(
 
   // Early-stage honest observation as soon as the user logs their first real expenses
   if (out.length === 0 && expenses.length > 0) {
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-    const monthExp = expenses.filter((t) => new Date(t.date).getTime() >= monthStart);
+    const { start: monthStart, end: monthEnd } = monthBounds(now);
+    const nowMs = now.getTime();
+    const monthExp = expenses.filter((t) => {
+      const ts = new Date(t.date).getTime();
+      return ts >= monthStart && ts < monthEnd && ts <= nowMs;
+    });
     const sample = monthExp.length > 0 ? monthExp : expenses;
     const byCat = new Map<string, { total: number; count: number }>();
     for (const tx of sample) {
@@ -845,19 +855,27 @@ export function getEggySpeechLines(
     bills: Bill[];
     goals: Goal[];
     profile: UserProfile;
+    budgets: Budget[];
   },
   now = new Date(),
 ): string[] {
   const lines: string[] = [];
-  const { wallets, transactions, loans, subscriptions, bills, goals, profile } = state;
+  const { wallets, transactions, loans, subscriptions, bills, goals, profile, budgets } = state;
 
   const expenses = transactions.filter((t) => t.kind === 'expense');
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const { start: monthStart, end: monthEnd } = monthBounds(now);
+  const nowMs = now.getTime();
   const todayStart = startOfDay(now).getTime();
-  const monthExpenses = expenses.filter((t) => new Date(t.date).getTime() >= monthStart);
+  const monthExpenses = expenses.filter((t) => {
+    const ts = new Date(t.date).getTime();
+    return ts >= monthStart && ts < monthEnd && ts <= nowMs;
+  });
   const monthSpent = monthExpenses.reduce((a, t) => a + t.amount, 0);
   const todaySpent = expenses
-    .filter((t) => new Date(t.date).getTime() >= todayStart)
+    .filter((t) => {
+      const ts = new Date(t.date).getTime();
+      return ts >= todayStart && ts <= nowMs;
+    })
     .reduce((a, t) => a + t.amount, 0);
 
   // 1. Top spending category
@@ -874,9 +892,10 @@ export function getEggySpeechLines(
   }
 
   // 2. Monthly budget pace
-  if (profile.monthlyBudget > 0) {
-    const pct = Math.round((monthSpent / profile.monthlyBudget) * 100);
-    const left = profile.monthlyBudget - monthSpent;
+  const monthlyBudget = effectiveMonthlyBudget(profile.monthlyBudget, budgets);
+  if (monthlyBudget > 0) {
+    const pct = Math.round((monthSpent / monthlyBudget) * 100);
+    const left = monthlyBudget - monthSpent;
     if (left < 0) {
       lines.push(`Heads up — you're ${peso(Math.abs(left))} over this month's budget.`);
     } else if (pct >= 80) {

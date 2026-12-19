@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import React, { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { nextBillDue } from '../ai/fuzzy/moneyHealth';
 import { ArepIcon } from '../components/ArepIcons';
 import { BankLogo } from '../components/BankLogo';
@@ -8,9 +9,10 @@ import { ArepLogo } from '../components/BrandMark';
 import { Sheet } from '../components/Sheet';
 import { WALLET_TYPE_LABELS } from '../data/seed';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import type { Wallet } from '../types';
 import { compactPeso, dueLabel, peso } from '../utils/format';
+import { useNow } from '../utils/useNow';
 
 type WalletFilter = 'all' | 'ewallet' | 'bank' | 'other';
 
@@ -36,14 +38,23 @@ export const WalletsScreen: React.FC<Props> = ({
   const addLoan = usePipStore((s) => s.addLoan);
   const payLoan = usePipStore((s) => s.payLoan);
   const settleLoan = usePipStore((s) => s.settleLoan);
+  const updateLoan = usePipStore((s) => s.updateLoan);
+  const deleteLoan = usePipStore((s) => s.deleteLoan);
   const addSubscription = usePipStore((s) => s.addSubscription);
   const toggleSubscription = usePipStore((s) => s.toggleSubscription);
   const paySubscription = usePipStore((s) => s.paySubscription);
+  const updateSubscription = usePipStore((s) => s.updateSubscription);
+  const deleteSubscription = usePipStore((s) => s.deleteSubscription);
   const addBill = usePipStore((s) => s.addBill);
   const payBill = usePipStore((s) => s.payBill);
+  const updateBill = usePipStore((s) => s.updateBill);
+  const deleteBill = usePipStore((s) => s.deleteBill);
   const triggerFeedback = usePipStore((s) => s.triggerFeedback);
 
   const [filter, setFilter] = useState<WalletFilter>('all');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editingLoanId, setEditingLoanId] = useState<string | null>(null);
+  const [editingRecurringId, setEditingRecurringId] = useState<string | null>(null);
 
   // Add Loan Sheet state
   const [loanOpen, setLoanOpen] = useState(false);
@@ -58,7 +69,8 @@ export const WalletsScreen: React.FC<Props> = ({
   const [recAmt, setRecAmt] = useState('');
   const [recDay, setRecDay] = useState('15');
 
-  const now = useMemo(() => new Date(), [bills.length, subscriptions.length, loans.length]);
+  const insets = useSafeAreaInsets();
+  const now = useNow();
 
   const totalLiquid = useMemo(
     () => wallets.filter((w) => w.type !== 'credit').reduce((a, w) => a + w.balance, 0),
@@ -74,7 +86,62 @@ export const WalletsScreen: React.FC<Props> = ({
 
   const activeLoans = useMemo(() => loans.filter((l) => !l.settled), [loans]);
 
+  const openLoanSheet = (loan?: (typeof loans)[number]) => {
+    setConfirmDeleteId(null);
+    if (!loan && wallets.length === 0) {
+      triggerFeedback({ title: 'Add a wallet first', subtitle: 'Loans need an account to settle against.', kind: 'warning' });
+      return;
+    }
+    if (loan) {
+      setEditingLoanId(loan.id);
+      setLoanDir(loan.kind === 'installment' ? 'installment' : loan.direction === 'owed' ? 'owed' : 'owe');
+      setLoanPerson(loan.person);
+      setLoanAmt(String(loan.principal));
+      setLoanMonths(String(loan.installment?.count ?? 3));
+    } else {
+      setEditingLoanId(null);
+      setLoanDir('owed');
+      setLoanPerson('');
+      setLoanAmt('');
+      setLoanMonths('3');
+    }
+    setLoanOpen(true);
+  };
+
+  const openRecurringSheet = (kind: 'sub' | 'bill', subscriptionId?: string, billId?: string) => {
+    setConfirmDeleteId(null);
+    if (wallets.length === 0) {
+      triggerFeedback({ title: 'Add a wallet first', subtitle: 'Bills and subscriptions pay from an account.', kind: 'warning' });
+      return;
+    }
+    if (kind === 'sub' && subscriptionId) {
+      const sub = subscriptions.find((x) => x.id === subscriptionId);
+      if (!sub) return;
+      setEditingRecurringId(sub.id);
+      setRecName(sub.name);
+      setRecAmt(String(sub.amount));
+      setRecDay(String(Math.min(28, Math.max(1, new Date(sub.nextDue).getDate()))));
+    } else if (kind === 'bill' && billId) {
+      const bill = bills.find((x) => x.id === billId);
+      if (!bill) return;
+      setEditingRecurringId(bill.id);
+      setRecName(bill.name);
+      setRecAmt(String(bill.amount));
+      setRecDay(String(bill.dueDay));
+    } else {
+      setEditingRecurringId(null);
+      setRecName('');
+      setRecAmt('');
+      setRecDay('15');
+    }
+    setRecurringOpen(kind);
+  };
+
   const handleCreateLoan = () => {
+    if (wallets.length === 0) {
+      triggerFeedback({ title: 'Add a wallet first', kind: 'warning' });
+      return;
+    }
     const amt = parseFloat(loanAmt.replace(/,/g, ''));
     const person = loanPerson.trim();
     if (!person || !amt || amt <= 0) {
@@ -82,20 +149,44 @@ export const WalletsScreen: React.FC<Props> = ({
       return;
     }
     const cnt = Math.max(2, parseInt(loanMonths, 10) || 3);
-    addLoan({
-      direction: loanDir === 'owed' ? 'owed' : 'owe',
-      kind: loanDir === 'installment' ? 'installment' : 'personal',
-      person,
-      principal: amt,
-      paid: 0,
-      dueDate: new Date(Date.now() + 14 * 86400000).toISOString(),
-      installment:
-        loanDir === 'installment'
-          ? { count: cnt, paidCount: 0, amountEach: Math.round(amt / cnt) }
-          : undefined,
-    });
+    const existing = editingLoanId ? loans.find((l) => l.id === editingLoanId) : null;
+    if (existing) {
+      updateLoan(existing.id, {
+        direction: loanDir === 'owed' ? 'owed' : 'owe',
+        kind: loanDir === 'installment' ? 'installment' : 'personal',
+        person,
+        principal: amt,
+        paid: Math.min(existing.paid, amt),
+        installment:
+          loanDir === 'installment'
+            ? {
+                count: cnt,
+                paidCount: Math.min(existing.installment?.paidCount ?? 0, cnt),
+                amountEach: Math.round(amt / cnt),
+              }
+            : undefined,
+      });
+      triggerFeedback({ title: 'Loan updated', subtitle: `${person} · ${peso(amt)}`, kind: 'success' });
+    } else {
+      addLoan(
+        {
+          direction: loanDir === 'owed' ? 'owed' : 'owe',
+          kind: loanDir === 'installment' ? 'installment' : 'personal',
+          person,
+          principal: amt,
+          paid: 0,
+          dueDate: new Date(Date.now() + 14 * 86400000).toISOString(),
+          installment:
+            loanDir === 'installment'
+              ? { count: cnt, paidCount: 0, amountEach: Math.round(amt / cnt) }
+              : undefined,
+        },
+        wallets[0].id,
+      );
+      triggerFeedback({ title: 'Loan saved', subtitle: `${person} · ${peso(amt)}`, kind: 'success' });
+    }
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    triggerFeedback({ title: 'Loan saved', subtitle: `${person} · ${peso(amt)}`, kind: 'success' });
+    setEditingLoanId(null);
     setLoanPerson('');
     setLoanAmt('');
     setLoanMonths('3');
@@ -103,6 +194,10 @@ export const WalletsScreen: React.FC<Props> = ({
   };
 
   const handleCreateRecurring = () => {
+    if (wallets.length === 0) {
+      triggerFeedback({ title: 'Add a wallet first', kind: 'warning' });
+      return;
+    }
     const amt = parseFloat(recAmt.replace(/,/g, ''));
     const name = recName.trim();
     const dNum = Math.min(28, Math.max(1, parseInt(recDay, 10) || 15));
@@ -110,28 +205,64 @@ export const WalletsScreen: React.FC<Props> = ({
       triggerFeedback({ title: 'Enter a name and amount', kind: 'warning' });
       return;
     }
+    const due = new Date(now.getFullYear(), now.getMonth(), dNum, 9);
+    if (due < now) due.setMonth(due.getMonth() + 1);
     if (recurringOpen === 'sub') {
-      const due = new Date(now.getFullYear(), now.getMonth(), dNum, 9);
-      if (due < now) due.setMonth(due.getMonth() + 1);
-      addSubscription({
-        name,
-        amount: amt,
-        cycle: 'monthly',
-        nextDue: due.toISOString(),
-        walletId: wallets[0]?.id ?? '',
-        active: true,
-        lastUsed: now.toISOString(),
-      });
-      triggerFeedback({ title: 'Subscription added', subtitle: `${name} · ${peso(amt)}/mo`, kind: 'success' });
+      if (editingRecurringId) {
+        updateSubscription(editingRecurringId, { name, amount: amt, nextDue: due.toISOString() });
+        triggerFeedback({ title: 'Subscription updated', subtitle: `${name} · ${peso(amt)}/mo`, kind: 'success' });
+      } else {
+        addSubscription({
+          name,
+          amount: amt,
+          cycle: 'monthly',
+          nextDue: due.toISOString(),
+          walletId: wallets[0].id,
+          active: true,
+          lastUsed: now.toISOString(),
+        });
+        triggerFeedback({ title: 'Subscription added', subtitle: `${name} · ${peso(amt)}/mo`, kind: 'success' });
+      }
     } else {
-      addBill({ name, amount: amt, dueDay: dNum, walletId: wallets[0]?.id });
-      triggerFeedback({ title: 'Bill added', subtitle: `${name} · Due day ${dNum}`, kind: 'success' });
+      if (editingRecurringId) {
+        updateBill(editingRecurringId, { name, amount: amt, dueDay: dNum });
+        triggerFeedback({ title: 'Bill updated', subtitle: `${name} · Due day ${dNum}`, kind: 'success' });
+      } else {
+        addBill({ name, amount: amt, dueDay: dNum, walletId: wallets[0].id });
+        triggerFeedback({ title: 'Bill added', subtitle: `${name} · Due day ${dNum}`, kind: 'success' });
+      }
     }
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setEditingRecurringId(null);
     setRecName('');
     setRecAmt('');
     setRecDay('15');
     setRecurringOpen(null);
+  };
+
+  const confirmDelete = (id: string, run: () => void, title: string, subtitle?: string) => {
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      return;
+    }
+    setConfirmDeleteId(null);
+    run();
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    triggerFeedback({ title, subtitle, kind: 'info' });
+  };
+
+  const payLoanFrom = (loan: (typeof loans)[number], amount: number) => {
+    const ok = loan.installment ? payLoan(loan.id, amount) : settleLoan(loan.id);
+    if (!ok) {
+      triggerFeedback({ title: 'Add a wallet first', subtitle: 'Payments need an account.', kind: 'warning' });
+      return;
+    }
+    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    triggerFeedback({
+      title: loan.installment ? 'Installment paid' : 'Loan settled',
+      subtitle: `${loan.person} · ${peso(amount)}`,
+      kind: 'success',
+    });
   };
 
   return (
@@ -166,7 +297,10 @@ export const WalletsScreen: React.FC<Props> = ({
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.scroll, { paddingBottom: 78 + insets.bottom }]}
+      >
         {/* Total Balance Summary Header */}
         <View style={styles.summaryBlock}>
           <Text style={styles.summaryEyebrow}>Total balance</Text>
@@ -282,7 +416,7 @@ export const WalletsScreen: React.FC<Props> = ({
               <Text style={styles.secSub}>Money you lent, borrowed, or pay in installments</Text>
             </View>
             <Pressable
-              onPress={() => setLoanOpen(true)}
+              onPress={() => openLoanSheet()}
               style={({ pressed }) => [styles.secAddBtn, pressed && styles.pressed]}
               hitSlop={6}
               accessibilityRole="button"
@@ -315,29 +449,44 @@ export const WalletsScreen: React.FC<Props> = ({
                             : `You owe${l.dueDate ? ` · ${dueLabel(l.dueDate)}` : ''}`}
                       </Text>
                     </View>
-                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                    <View style={{ alignItems: 'flex-end', gap: 5 }}>
                       <Text style={[styles.itemAmt, TABULAR, l.direction === 'owed' && { color: C.accentDeep }]}>
                         {peso(rem)}
                       </Text>
-                      <Pressable
-                        onPress={() => {
-                          if (l.installment) payLoan(l.id, step);
-                          else settleLoan(l.id);
-                          if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-                          triggerFeedback({
-                            title: l.installment ? 'Installment paid' : 'Loan settled',
-                            subtitle: `${l.person} · ${peso(step)}`,
-                            kind: 'success',
-                          });
-                        }}
-                        hitSlop={6}
-                        style={({ pressed }) => pressed && styles.pressed}
-                        accessibilityRole="button"
-                      >
-                        <Text style={styles.actionLink}>
-                          {l.installment ? `Pay ${compactPeso(step)}` : 'Settle'}
-                        </Text>
-                      </Pressable>
+                      <View style={styles.inlineActions}>
+                        <Pressable
+                          onPress={() => payLoanFrom(l, step)}
+                          hitSlop={6}
+                          style={({ pressed }) => pressed && styles.pressed}
+                          accessibilityRole="button"
+                        >
+                          <Text style={styles.actionLink}>
+                            {l.installment ? `Pay ${compactPeso(step)}` : 'Settle'}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => openLoanSheet(l)}
+                          hitSlop={6}
+                          style={({ pressed }) => pressed && styles.pressed}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Edit ${l.person}`}
+                        >
+                          <Text style={styles.mutedLink}>Edit</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() =>
+                            confirmDelete(l.id, () => deleteLoan(l.id), 'Loan removed', l.person)
+                          }
+                          hitSlop={6}
+                          style={({ pressed }) => pressed && styles.pressed}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${l.person}`}
+                        >
+                          <Text style={[styles.mutedLink, confirmDeleteId === l.id && { color: C.danger }]}>
+                            {confirmDeleteId === l.id ? 'Confirm?' : 'Remove'}
+                          </Text>
+                        </Pressable>
+                      </View>
                     </View>
                   </View>
                 );
@@ -355,7 +504,7 @@ export const WalletsScreen: React.FC<Props> = ({
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Pressable
-                onPress={() => setRecurringOpen('bill')}
+                onPress={() => openRecurringSheet('bill')}
                 style={({ pressed }) => [styles.secAddBtn, pressed && styles.pressed]}
                 hitSlop={6}
                 accessibilityRole="button"
@@ -364,7 +513,7 @@ export const WalletsScreen: React.FC<Props> = ({
                 <Text style={styles.secAddTxt}>+ Bill</Text>
               </Pressable>
               <Pressable
-                onPress={() => setRecurringOpen('sub')}
+                onPress={() => openRecurringSheet('sub')}
                 style={({ pressed }) => [styles.secAddBtn, pressed && styles.pressed]}
                 hitSlop={6}
                 accessibilityRole="button"
@@ -391,37 +540,67 @@ export const WalletsScreen: React.FC<Props> = ({
                       {peso(s.amount)}/{s.cycle} · {s.active ? dueLabel(s.nextDue, now) : 'Paused'}
                     </Text>
                   </View>
-                  <View style={styles.inlineActions}>
-                    {s.active && (
+                  <View style={styles.itemActionsCol}>
+                    <View style={styles.inlineActions}>
+                      {s.active && (
+                        <Pressable
+                          onPress={() => {
+                            const ok = paySubscription(s.id);
+                            if (!ok) {
+                              triggerFeedback({ title: 'Add a wallet first', subtitle: 'Payments need an account.', kind: 'warning' });
+                              return;
+                            }
+                            if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                            triggerFeedback({ title: `Paid ${s.name}`, subtitle: peso(s.amount), kind: 'success' });
+                          }}
+                          hitSlop={6}
+                          style={({ pressed }) => pressed && styles.pressed}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Pay ${s.name}`}
+                        >
+                          <Text style={styles.actionLink}>Pay</Text>
+                        </Pressable>
+                      )}
                       <Pressable
                         onPress={() => {
-                          paySubscription(s.id);
-                          if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-                          triggerFeedback({ title: `Paid ${s.name}`, subtitle: peso(s.amount), kind: 'success' });
+                          toggleSubscription(s.id);
+                          triggerFeedback({
+                            title: s.active ? `Paused ${s.name}` : `Resumed ${s.name}`,
+                            kind: 'info',
+                          });
                         }}
                         hitSlop={6}
                         style={({ pressed }) => pressed && styles.pressed}
                         accessibilityRole="button"
-                        accessibilityLabel={`Pay ${s.name}`}
+                        accessibilityLabel={`${s.active ? 'Pause' : 'Resume'} ${s.name}`}
                       >
-                        <Text style={styles.actionLink}>Pay</Text>
+                        <Text style={styles.mutedLink}>{s.active ? 'Pause' : 'Resume'}</Text>
                       </Pressable>
-                    )}
-                    <Pressable
-                      onPress={() => {
-                        toggleSubscription(s.id);
-                        triggerFeedback({
-                          title: s.active ? `Paused ${s.name}` : `Resumed ${s.name}`,
-                          kind: 'info',
-                        });
-                      }}
-                      hitSlop={6}
-                      style={({ pressed }) => pressed && styles.pressed}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${s.active ? 'Pause' : 'Resume'} ${s.name}`}
-                    >
-                      <Text style={styles.mutedLink}>{s.active ? 'Pause' : 'Resume'}</Text>
-                    </Pressable>
+                    </View>
+                    <View style={styles.inlineActions}>
+                      <Pressable
+                        onPress={() => openRecurringSheet('sub', s.id)}
+                        hitSlop={6}
+                        style={({ pressed }) => pressed && styles.pressed}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit ${s.name}`}
+                      >
+                        <Text style={styles.mutedLink}>Edit</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() =>
+                          confirmDelete(s.id, () => deleteSubscription(s.id), 'Subscription removed', s.name)
+                        }
+                        hitSlop={6}
+                        style={({ pressed }) => pressed && styles.pressed}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${s.name}`}
+                      >
+                        <Text style={[styles.mutedLink, confirmDeleteId === s.id && { color: C.danger }]}>
+                          {confirmDeleteId === s.id ? 'Confirm?' : 'Remove'}
+                        </Text>
+                      </Pressable>
+                    </View>
                   </View>
                 </View>
               ))}
@@ -439,19 +618,47 @@ export const WalletsScreen: React.FC<Props> = ({
                         {peso(b.amount)} · {dueLabel(due.toISOString(), now)}
                       </Text>
                     </View>
-                    <Pressable
-                      onPress={() => {
-                        payBill(b.id);
-                        if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-                        triggerFeedback({ title: 'Bill marked paid', subtitle: `${b.name} · ${peso(b.amount)}`, kind: 'success' });
-                      }}
-                      hitSlop={6}
-                      style={({ pressed }) => pressed && styles.pressed}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Mark ${b.name} as paid`}
-                    >
-                      <Text style={styles.actionLink}>Pay</Text>
-                    </Pressable>
+                    <View style={styles.itemActionsCol}>
+                      <Pressable
+                        onPress={() => {
+                          const ok = payBill(b.id);
+                          if (!ok) {
+                            triggerFeedback({ title: 'Add a wallet first', subtitle: 'Payments need an account.', kind: 'warning' });
+                            return;
+                          }
+                          if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                          triggerFeedback({ title: 'Bill marked paid', subtitle: `${b.name} · ${peso(b.amount)}`, kind: 'success' });
+                        }}
+                        hitSlop={6}
+                        style={({ pressed }) => pressed && styles.pressed}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Mark ${b.name} as paid`}
+                      >
+                        <Text style={styles.actionLink}>Pay</Text>
+                      </Pressable>
+                      <View style={styles.inlineActions}>
+                        <Pressable
+                          onPress={() => openRecurringSheet('bill', undefined, b.id)}
+                          hitSlop={6}
+                          style={({ pressed }) => pressed && styles.pressed}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Edit ${b.name}`}
+                        >
+                          <Text style={styles.mutedLink}>Edit</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => confirmDelete(b.id, () => deleteBill(b.id), 'Bill removed', b.name)}
+                          hitSlop={6}
+                          style={({ pressed }) => pressed && styles.pressed}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${b.name}`}
+                        >
+                          <Text style={[styles.mutedLink, confirmDeleteId === b.id && { color: C.danger }]}>
+                            {confirmDeleteId === b.id ? 'Confirm?' : 'Remove'}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
                   </View>
                 );
               })}
@@ -463,8 +670,11 @@ export const WalletsScreen: React.FC<Props> = ({
       {/* ADD LOAN SHEET */}
       <Sheet
         visible={loanOpen}
-        onClose={() => setLoanOpen(false)}
-        title="Add loan or IOU"
+        onClose={() => {
+          setLoanOpen(false);
+          setEditingLoanId(null);
+        }}
+        title={editingLoanId ? 'Edit loan or IOU' : 'Add loan or IOU'}
         subtitle="Track money lent, borrowed, or installments"
       >
         <View style={styles.segRow}>
@@ -529,15 +739,26 @@ export const WalletsScreen: React.FC<Props> = ({
           style={({ pressed }) => [styles.primarySheetBtn, pressed && styles.primarySheetBtnPressed]}
           accessibilityRole="button"
         >
-          <Text style={styles.primarySheetBtnTxt}>Save loan</Text>
+          <Text style={styles.primarySheetBtnTxt}>{editingLoanId ? 'Update loan' : 'Save loan'}</Text>
         </Pressable>
       </Sheet>
 
       {/* ADD BILL OR SUBSCRIPTION SHEET */}
       <Sheet
         visible={!!recurringOpen}
-        onClose={() => setRecurringOpen(null)}
-        title={recurringOpen === 'sub' ? 'Add subscription' : 'Add monthly bill'}
+        onClose={() => {
+          setRecurringOpen(null);
+          setEditingRecurringId(null);
+        }}
+        title={
+          editingRecurringId
+            ? recurringOpen === 'sub'
+              ? 'Edit subscription'
+              : 'Edit monthly bill'
+            : recurringOpen === 'sub'
+              ? 'Add subscription'
+              : 'Add monthly bill'
+        }
         subtitle="Stay ahead of upcoming due dates"
       >
         <Text style={styles.fieldKicker}>Name</Text>
@@ -580,7 +801,11 @@ export const WalletsScreen: React.FC<Props> = ({
           accessibilityRole="button"
         >
           <Text style={styles.primarySheetBtnTxt}>
-            {recurringOpen === 'sub' ? 'Save subscription' : 'Save bill'}
+            {editingRecurringId
+              ? 'Update'
+              : recurringOpen === 'sub'
+                ? 'Save subscription'
+                : 'Save bill'}
           </Text>
         </Pressable>
       </Sheet>
@@ -588,7 +813,7 @@ export const WalletsScreen: React.FC<Props> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: { flex: 1, backgroundColor: C.bg },
   topBar: {
     flexDirection: 'row',
@@ -722,7 +947,8 @@ const styles = StyleSheet.create({
   itemTitle: { fontFamily: F.semi, fontSize: 15, color: C.ink },
   itemSub: { fontFamily: F.regular, fontSize: 12.5, color: C.ink2, marginTop: 2 },
   itemAmt: { fontFamily: F.bold, fontSize: 15.5, color: C.ink },
-  inlineActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  inlineActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  itemActionsCol: { alignItems: 'flex-end', gap: 6 },
   actionLink: { fontFamily: F.bold, fontSize: 13, color: C.accentDeep },
   mutedLink: { fontFamily: F.medium, fontSize: 12.5, color: C.ink3 },
 

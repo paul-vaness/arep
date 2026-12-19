@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image, ImageSourcePropType, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
-import { F } from '../theme';
+import { F, themedStyles } from '../theme';
 
 export interface BankLogoProps {
   name: string;
@@ -293,7 +293,7 @@ export function BankLogo({ name, color, size = 36, rounded }: BankLogoProps): Re
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   tile: {
     overflow: 'hidden',
     alignItems: 'center',

@@ -1,13 +1,15 @@
 import * as Haptics from 'expo-haptics';
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArepIcon } from '../components/ArepIcons';
 import { BankLogo } from '../components/BankLogo';
 import { ArepLogo } from '../components/BrandMark';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import type { Transaction } from '../types';
-import { DAY, dayLabel, peso, startOfDay, timeLabel } from '../utils/format';
+import { DAY, dayLabel, monthBounds, peso, startOfDay, timeLabel } from '../utils/format';
+import { useNow } from '../utils/useNow';
 
 interface Props {
   onSelectTx: (tx: Transaction) => void;
@@ -48,13 +50,15 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
   const [limit, setLimit] = useState(35);
 
   const walletMap = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
-  const now = useMemo(() => new Date(), [transactions.length]);
+  const insets = useSafeAreaInsets();
+  const now = useNow();
 
   const filtered = useMemo(() => {
     const s = deferredQ.trim().toLowerCase();
     const todayStart = startOfDay(now).getTime();
+    const nowMs = now.getTime();
     const weekStart = todayStart - 6 * DAY;
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const { start: monthStart, end: monthEnd } = monthBounds(now);
 
     const list = transactions.filter((t) => {
       if (kindFilter !== 'all' && t.kind !== kindFilter) return false;
@@ -62,9 +66,10 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
 
       if (dateRange !== 'all') {
         const ts = new Date(t.date).getTime();
+        if (ts > nowMs) return false;
         if (dateRange === 'today' && ts < todayStart) return false;
         if (dateRange === 'week' && ts < weekStart) return false;
-        if (dateRange === 'month' && ts < monthStart) return false;
+        if (dateRange === 'month' && (ts < monthStart || ts >= monthEnd)) return false;
       }
 
       if (!s) return true;
@@ -275,7 +280,10 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
         </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.scroll, { paddingBottom: 78 + insets.bottom }]}
+      >
         {/* Live Filtered Summary Strip (when entries exist) */}
         {transactions.length > 0 && filtered.length > 0 && (
           <View style={styles.summaryStrip}>
@@ -411,7 +419,7 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: { flex: 1, backgroundColor: C.bg },
   topBar: {
     flexDirection: 'row',

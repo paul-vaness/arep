@@ -1,5 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
+import { useShallow } from 'zustand/react/shallow';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -19,7 +20,7 @@ import Svg, { Path } from 'react-native-svg';
 import { brain, type QAAnswer, type Understanding } from '../ai/nlp';
 import { WALLET_TYPE_LABELS } from '../data/seed';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, type Category, type Cycle, type Wallet, type WalletType } from '../types';
 import { addCycle, peso, timeLabel, titleCase, uid } from '../utils/format';
 import { ArepIcon } from './ArepIcons';
@@ -476,8 +477,29 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
     addWallet,
     recordSmsParsed,
     triggerFeedback,
-    bumpMascot,
-  } = usePipStore();
+  } = usePipStore(
+    useShallow((s) => ({
+      wallets: s.wallets,
+      transactions: s.transactions,
+      loans: s.loans,
+      subscriptions: s.subscriptions,
+      bills: s.bills,
+      budgets: s.budgets,
+      goals: s.goals,
+      corrections: s.corrections,
+      profile: s.profile,
+      inspectMode: s.inspectMode,
+      addTransaction: s.addTransaction,
+      transferBetweenWallets: s.transferBetweenWallets,
+      addLoan: s.addLoan,
+      payLoan: s.payLoan,
+      addSubscription: s.addSubscription,
+      addBill: s.addBill,
+      addWallet: s.addWallet,
+      recordSmsParsed: s.recordSmsParsed,
+      triggerFeedback: s.triggerFeedback,
+    })),
+  );
 
   const firstName = useMemo(() => (profile?.name || '').trim().split(/\s+/)[0] || '', [profile]);
 
@@ -904,7 +926,6 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
 
   const triggerPositiveFeedback = (title: string, subtitle?: string) => {
     triggerFeedback({ title, subtitle, kind: 'success' });
-    bumpMascot();
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
@@ -928,26 +949,25 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
       return;
     }
 
+    const walletId = draft.walletId || wallets[0]?.id;
+    if (!walletId) {
+      triggerFeedback({ title: 'Add a wallet first', subtitle: 'Open Wallets to add an account', kind: 'warning' });
+      onToast?.('Add a wallet first in the Wallets tab.');
+      return;
+    }
+
     if (draft.intent === 'bill') {
-      const wid = draft.walletId || wallets[0]?.id;
       const dueDay = draft.dueDay ?? 15;
       addBill({
         name: draft.merchant || 'Bill',
         amount: draft.amount,
         dueDay,
-        walletId: wid,
+        walletId,
       });
       const subtitle = `Due every ${ordinalDay(dueDay)}`;
       triggerPositiveFeedback('Bill added', `${draft.merchant} · ${peso(draft.amount)}`);
       onActionSuccess?.('happy');
       patchDraft(msgId, (d) => ({ ...d, status: 'saved', editingField: 'none', savedMeta: subtitle }));
-      return;
-    }
-
-    const walletId = draft.walletId || wallets[0]?.id;
-    if (!walletId) {
-      triggerFeedback({ title: 'Add a wallet first', subtitle: 'Open Wallets to add an account', kind: 'warning' });
-      onToast?.('Add a wallet first in the Wallets tab.');
       return;
     }
 
@@ -1003,7 +1023,7 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
         return;
       }
       const toName = wallets.find((w) => w.id === toId)?.name ?? 'Wallet';
-      transferBetweenWallets({
+      const moved = transferBetweenWallets({
         fromWalletId: walletId,
         toWalletId: toId,
         amount: draft.amount,
@@ -1011,6 +1031,15 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
         date: draft.date,
         source: draft.source,
       });
+      if (!moved) {
+        triggerFeedback({
+          title: 'Not enough balance',
+          subtitle: `${walletName} has ${peso(walletObj?.balance ?? 0)}`,
+          kind: 'warning',
+        });
+        onToast?.(`Not enough balance in ${walletName}.`);
+        return;
+      }
       const subtitle = `${walletName} → ${toName}`;
       triggerPositiveFeedback(`Moved ${peso(draft.amount)}`, subtitle);
       onActionSuccess?.('happy');
@@ -1030,6 +1059,7 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
           note: draft.rawText,
         },
         walletId,
+        'nlp',
       );
       const subtitle = draft.intent === 'lend' ? `${person} owes you` : `You owe ${person}`;
       triggerPositiveFeedback(`Logged ${peso(draft.amount)}`, subtitle);
@@ -1047,7 +1077,16 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
         onToast?.('No matching active loan found.');
         return;
       }
-      payLoan(match.id, draft.amount, walletId);
+      const paid = payLoan(match.id, draft.amount, walletId);
+      if (!paid) {
+        triggerFeedback({
+          title: 'Payment could not be recorded',
+          subtitle: 'Check the amount and wallet balance.',
+          kind: 'warning',
+        });
+        onToast?.('Payment could not be recorded.');
+        return;
+      }
       const subtitle = `Updated ${match.person}`;
       triggerPositiveFeedback(`Logged ${peso(draft.amount)}`, subtitle);
       onActionSuccess?.('happy');
@@ -1759,7 +1798,7 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   overlayRoot: {
     ...StyleSheet.absoluteFill,
     zIndex: 800,

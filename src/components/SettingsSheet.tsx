@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
-import { C, F } from '../theme';
+import { C, F, themedStyles } from '../theme';
 import type { Personality } from '../types';
 import { loadLockConfig } from '../utils/appLock';
 import { notificationsSupported, requestNotificationPermission } from '../utils/remindersNotify';
@@ -54,6 +54,12 @@ export const SettingsSheet: React.FC<Props> = ({
   const triggerFeedback = usePipStore((s) => s.triggerFeedback);
   const notificationsEnabled = usePipStore((s) => s.notificationsEnabled);
   const setNotificationsEnabled = usePipStore((s) => s.setNotificationsEnabled);
+  const darkMode = usePipStore((s) => s.darkMode);
+  const setDarkMode = usePipStore((s) => s.setDarkMode);
+  const soundEnabled = usePipStore((s) => s.soundEnabled);
+  const setSoundEnabled = usePipStore((s) => s.setSoundEnabled);
+  const musicEnabled = usePipStore((s) => s.musicEnabled);
+  const setMusicEnabled = usePipStore((s) => s.setMusicEnabled);
   const [confirmReset, setConfirmReset] = useState(false);
   const [lockEnabled, setLockEnabled] = useState(false);
   const [notifBusy, setNotifBusy] = useState(false);
@@ -123,6 +129,72 @@ export const SettingsSheet: React.FC<Props> = ({
             </Pressable>
           );
         })}
+      </View>
+
+      <Text style={[styles.kicker, { marginTop: 22 }]}>APPEARANCE & SOUND</Text>
+      <View style={styles.list}>
+        <Pressable
+          onPress={() => {
+            if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+            setDarkMode(!darkMode);
+          }}
+          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: darkMode }}
+        >
+          <View style={[styles.prefIcon, darkMode && styles.prefIconOn]}>
+            <ArepIcon name="spark" size={16} color={darkMode ? C.emeraldBright : C.ink2} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle}>Dark mode</Text>
+            <Text style={styles.rowSub}>Deep obsidian surfaces with soft emerald contrast</Text>
+          </View>
+          <View style={[styles.toggle, darkMode && styles.toggleOn]}>
+            <View style={[styles.knob, { backgroundColor: '#FFFFFF' }, darkMode && styles.knobOn]} />
+          </View>
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+            setSoundEnabled(!soundEnabled);
+          }}
+          style={({ pressed }) => [styles.row, styles.rowDiv, pressed && styles.rowPressed]}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: soundEnabled }}
+        >
+          <View style={[styles.prefIcon, soundEnabled && styles.prefIconOn]}>
+            <ArepIcon name="bell" size={16} color={soundEnabled ? C.emeraldBright : C.ink2} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle}>Sound effects</Text>
+            <Text style={styles.rowSub}>Little pops, sparkles and chimes as you use Eggy</Text>
+          </View>
+          <View style={[styles.toggle, soundEnabled && styles.toggleOn]}>
+            <View style={[styles.knob, { backgroundColor: '#FFFFFF' }, soundEnabled && styles.knobOn]} />
+          </View>
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+            setMusicEnabled(!musicEnabled);
+          }}
+          style={({ pressed }) => [styles.row, styles.rowDiv, pressed && styles.rowPressed]}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: musicEnabled }}
+        >
+          <View style={[styles.prefIcon, musicEnabled && styles.prefIconOn]}>
+            <ArepIcon name="activity" size={16} color={musicEnabled ? C.emeraldBright : C.ink2} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.rowTitle}>Wrapped music</Text>
+            <Text style={styles.rowSub}>Play a mellow loop while your Year in Review unfolds</Text>
+          </View>
+          <View style={[styles.toggle, musicEnabled && styles.toggleOn]}>
+            <View style={[styles.knob, { backgroundColor: '#FFFFFF' }, musicEnabled && styles.knobOn]} />
+          </View>
+        </Pressable>
       </View>
 
       <Text style={[styles.kicker, { marginTop: 22 }]}>ACCOUNT</Text>
@@ -234,7 +306,7 @@ export const SettingsSheet: React.FC<Props> = ({
             </Text>
           </View>
           <View style={[styles.toggle, notificationsEnabled && styles.toggleOn]}>
-            <View style={[styles.knob, notificationsEnabled && styles.knobOn]} />
+            <View style={[styles.knob, { backgroundColor: '#FFFFFF' }, notificationsEnabled && styles.knobOn]} />
           </View>
         </Pressable>
       </View>
@@ -275,7 +347,7 @@ export const SettingsSheet: React.FC<Props> = ({
             <Text style={styles.rowSub}>Inspect how Eggy understood each message</Text>
           </View>
           <View style={[styles.toggle, inspectMode && styles.toggleOn]}>
-            <View style={[styles.knob, inspectMode && styles.knobOn]} />
+            <View style={[styles.knob, { backgroundColor: '#FFFFFF' }, inspectMode && styles.knobOn]} />
           </View>
         </Pressable>
 
@@ -378,7 +450,6 @@ export const SettingsSheet: React.FC<Props> = ({
                 if (Platform.OS !== 'web') {
                   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
                 }
-                triggerFeedback({ title: 'All data reset', subtitle: 'Starting clean', kind: 'info' });
                 setConfirmReset(false);
                 onClose();
               }}
@@ -394,7 +465,7 @@ export const SettingsSheet: React.FC<Props> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   kicker: { fontFamily: F.semi, fontSize: 10.5, color: C.ink3, letterSpacing: 0.9, marginBottom: 6 },
   toneTabs: {
     flexDirection: 'row',
@@ -418,6 +489,15 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
   rowPressed: { opacity: 0.6 },
   rowDiv: { borderTopWidth: 1, borderTopColor: C.border },
+  prefIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: C.mist,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  prefIconOn: { backgroundColor: C.accentTint },
   rowIcon: {
     width: 34,
     height: 34,

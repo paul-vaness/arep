@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
@@ -18,6 +18,7 @@ import {
   type RecurringRule,
 } from '../types';
 import { dueLabel, peso } from '../utils/format';
+import { useNow } from '../utils/useNow';
 import { ArepIcon } from './ArepIcons';
 import { BankLogo } from './BankLogo';
 import { Sheet } from './Sheet';
@@ -92,7 +93,7 @@ export const RecurringSheet: React.FC<Props> = ({ visible, onClose }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
-  const now = useMemo(() => new Date(), [rules.length, visible]);
+  const now = useNow();
 
   useEffect(() => {
     if (!visible) {
@@ -189,16 +190,22 @@ export const RecurringSheet: React.FC<Props> = ({ visible, onClose }) => {
 
   const handlePost = (rule: RecurringRule) => {
     const tx = postRecurringRule(rule.id);
-    if (tx) {
-      if (Platform.OS !== 'web') {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      }
+    if (!tx) {
       triggerFeedback({
-        title: 'Posted',
-        subtitle: `${rule.name} · ${peso(rule.amount)}`,
-        kind: 'success',
+        title: 'Add a wallet first',
+        subtitle: 'Recurring entries need an account to post to.',
+        kind: 'warning',
       });
+      return;
     }
+    if (Platform.OS !== 'web') {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    }
+    triggerFeedback({
+      title: 'Posted',
+      subtitle: `${rule.name} · ${peso(rule.amount)}`,
+      kind: 'success',
+    });
   };
 
   const handleSkip = (rule: RecurringRule) => {
@@ -531,7 +538,7 @@ export const RecurringSheet: React.FC<Props> = ({ visible, onClose }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   addToggle: {
     flexDirection: 'row',
     alignItems: 'center',

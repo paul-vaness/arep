@@ -15,9 +15,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WALLET_CATALOG, WALLET_COLORS, WALLET_TYPE_LABELS } from '../data/seed';
 import { usePipStore, type OnboardingPayload } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import type { AvatarId, EggyPetConfig, Wallet, WalletType } from '../types';
-import { peso, uid } from '../utils/format';
+import { peso, sanitizeHandle, uid } from '../utils/format';
 import { ArepIcon } from './ArepIcons';
 import { BankLogo, getBankBrandColor } from './BankLogo';
 import { EggyLogo } from './BrandMark';
@@ -86,7 +86,6 @@ function buildInitialWallets(): DraftWallet[] {
 
 export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) => {
   const completeOnboarding = usePipStore((s) => s.completeOnboarding);
-  const triggerFeedback = usePipStore((s) => s.triggerFeedback);
 
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
@@ -231,7 +230,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
   const resolvedGoal = customGoal.trim() || primaryGoal;
   const cleanName = name.trim();
   const firstName = cleanName.split(/\s+/)[0] || '';
-  const cleanHandle = handle.replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '').toLowerCase();
+  const cleanHandle = sanitizeHandle(handle);
 
   const handleFinish = () => {
     if (Platform.OS !== 'web') {
@@ -259,18 +258,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
       wallets: walletsPayload,
     };
 
-    if (onComplete && onComplete.length >= 1) {
-      onComplete(payload);
-    } else {
-      completeOnboarding(payload);
-      onComplete?.(payload);
-    }
-
-    triggerFeedback({
-      title: 'Welcome to Eggy',
-      subtitle: walletsPayload.length > 0 ? 'Your wallets are ready' : 'Add a wallet anytime in Wallets',
-      kind: 'success',
-    });
+    completeOnboarding(payload);
+    onComplete?.(payload);
   };
 
   const progressWidth = progress.interpolate({
@@ -865,7 +854,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   pressed: { opacity: 0.62 },
   safe: {
     flex: 1,

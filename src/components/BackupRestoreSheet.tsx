@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
+import { C, F, TABULAR, themedStyles } from '../theme';
 import type { EggyBackupData } from '../types';
 import { backupFilename, exportBackup, parseBackup, pickBackupText, serializeBackup } from '../utils/backup';
 import { peso } from '../utils/format';
@@ -52,12 +52,14 @@ export const BackupRestoreSheet: React.FC<Props> = ({ visible, onClose }) => {
       const data = buildBackup();
       const raw = serializeBackup(data);
       const result = await exportBackup(raw, backupFilename());
+      if (result === 'cancelled') {
+        setMessage({ kind: 'ok', text: 'Export cancelled.' });
+        return;
+      }
       if (Platform.OS !== 'web') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       }
-      if (result !== 'cancelled') {
-        setMessage({ kind: 'ok', text: `Backup exported: ${data.wallets.length} accounts, ${data.transactions.length} entries.` });
-      }
+      setMessage({ kind: 'ok', text: `Backup exported: ${data.wallets.length} accounts, ${data.transactions.length} entries.` });
       triggerFeedback({ title: 'Backup exported', subtitle: 'Your JSON file is ready', kind: 'success' });
     } catch (e: any) {
       setMessage({ kind: 'err', text: e?.message || 'Could not export backup.' });
@@ -246,7 +248,7 @@ export const BackupRestoreSheet: React.FC<Props> = ({ visible, onClose }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   kicker: { fontFamily: F.semi, fontSize: 10.5, color: C.ink3, letterSpacing: 0.9, marginTop: 18, marginBottom: 8 },
   summaryCard: {
     flexDirection: 'row',

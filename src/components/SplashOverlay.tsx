@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
-import { C, F } from '../theme';
+import { C, F, themedStyles } from '../theme';
 
 interface Props {
   onFinish: () => void;
@@ -130,6 +130,8 @@ export const SplashOverlay: React.FC<Props> = ({ onFinish }) => {
           <Animated.Text
             key={`${char}-${idx}`}
             selectable={false}
+            allowFontScaling={false}
+            numberOfLines={1}
             style={[
               styles.letter,
               idx < LETTERS.length - 1 ? styles.letterTight : null,
@@ -157,7 +159,7 @@ export const SplashOverlay: React.FC<Props> = ({ onFinish }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   root: {
     ...StyleSheet.absoluteFill,
     backgroundColor: '#FFFFFF',

@@ -11,6 +11,7 @@
  * Pure TypeScript — no Node APIs — runs directly in React Native (Hermes).
  */
 import { computeHabits } from '../../analytics/insights';
+import { effectiveMonthlyBudget } from '../../utils/budget';
 import type {
   Bill,
   Budget,
@@ -523,8 +524,7 @@ function buildLearningSummary(ctx: QAContext): QAAnswer {
       },
     ];
 
-    const catBudgetSum = ctx.budgets.reduce((a, b) => a + b.limit, 0);
-    const monthlyBudget = catBudgetSum > 0 ? catBudgetSum : Math.max(0, ctx.profile?.monthlyBudget ?? 0);
+    const monthlyBudget = effectiveMonthlyBudget(ctx.profile?.monthlyBudget, ctx.budgets);
     if (monthlyBudget > 0) {
       facts.push({ label: 'Monthly plan', value: peso(monthlyBudget) });
     }
@@ -592,8 +592,7 @@ function buildLearningSummary(ctx: QAContext): QAAnswer {
     .filter((t) => new Date(t.date).getTime() >= monthStart && new Date(t.date).getTime() <= ctx.now.getTime())
     .reduce((a, t) => a + t.amount, 0);
 
-  const catBudgetSum = ctx.budgets.reduce((a, b) => a + b.limit, 0);
-  const totalBudget = catBudgetSum > 0 ? catBudgetSum : Math.max(0, ctx.profile?.monthlyBudget ?? 0);
+  const totalBudget = effectiveMonthlyBudget(ctx.profile?.monthlyBudget, ctx.budgets);
   const effectiveBudgets: Budget[] =
     ctx.budgets.length > 0
       ? ctx.budgets
@@ -610,6 +609,7 @@ function buildLearningSummary(ctx: QAContext): QAAnswer {
         subscriptions: ctx.subscriptions,
         bills,
         loans: ctx.loans,
+        monthlyBudget: ctx.profile?.monthlyBudget,
       },
       ctx.now,
     ),
@@ -1066,7 +1066,7 @@ export function answerQuestion(
     const monthSpent = ctx.transactions
       .filter((t) => t.kind === 'expense' && new Date(t.date).getTime() >= monthStart)
       .reduce((a, t) => a + t.amount, 0);
-    const totalBudget = ctx.budgets.reduce((a, b) => a + b.limit, 0) || Math.max(0, ctx.profile?.monthlyBudget ?? 0);
+    const totalBudget = effectiveMonthlyBudget(ctx.profile?.monthlyBudget, ctx.budgets);
     const budgetLeft = Math.round(totalBudget - monthSpent);
 
     if (ctx.wallets.length === 0) {
@@ -1239,7 +1239,7 @@ export function answerQuestion(
         };
       }
     }
-    const totalLimit = ctx.budgets.reduce((a, b) => a + b.limit, 0) || Math.max(0, ctx.profile?.monthlyBudget ?? 0);
+    const totalLimit = effectiveMonthlyBudget(ctx.profile?.monthlyBudget, ctx.budgets);
     const totalSpent = monthExp.reduce((a, t) => a + t.amount, 0);
     if (totalLimit === 0) {
       return {

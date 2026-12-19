@@ -2,9 +2,10 @@ import * as Haptics from 'expo-haptics';
 import React, { useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR, catIcon } from '../theme';
+import { C, F, TABULAR, catIcon, themedStyles } from '../theme';
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from '../types';
-import { peso } from '../utils/format';
+import { monthBounds, peso } from '../utils/format';
+import { useNow } from '../utils/useNow';
 import { ArepIcon } from './ArepIcons';
 
 const webNoOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null;
@@ -19,18 +20,20 @@ export const BudgetLimitsList: React.FC = () => {
   const triggerFeedback = usePipStore((s) => s.triggerFeedback);
   const [editing, setEditing] = useState<ExpenseCategory | null>(null);
   const [val, setVal] = useState('');
+  const now = useNow();
 
   const byCat = useMemo(() => {
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const { start, end } = monthBounds(now);
+    const nowMs = now.getTime();
     const m = new Map<string, number>();
     for (const t of transactions) {
-      if (t.kind === 'expense' && new Date(t.date).getTime() >= monthStart) {
+      const ts = new Date(t.date).getTime();
+      if (t.kind === 'expense' && ts >= start && ts < end && ts <= nowMs) {
         m.set(t.category, (m.get(t.category) ?? 0) + t.amount);
       }
     }
     return m;
-  }, [transactions]);
+  }, [transactions, now]);
 
   const commitEdit = (cat: ExpenseCategory) => {
     const n = parseFloat(val.replace(/,/g, ''));
@@ -114,7 +117,7 @@ export const BudgetLimitsList: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   wrap: { paddingBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 },
   rowDiv: { borderTopWidth: 1, borderTopColor: C.border },

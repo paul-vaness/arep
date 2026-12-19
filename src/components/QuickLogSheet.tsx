@@ -10,8 +10,13 @@ import {
   View,
 } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
-import { C, F, TABULAR } from '../theme';
-import type { ExpenseCategory, IncomeCategory } from '../types';
+import { C, F, TABULAR, themedStyles } from '../theme';
+import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+  type ExpenseCategory,
+  type IncomeCategory,
+} from '../types';
 import { peso } from '../utils/format';
 import { BankLogo } from './BankLogo';
 import { Sheet } from './Sheet';
@@ -28,25 +33,15 @@ interface CategoryOption<T extends string> {
   value: T;
 }
 
-const EXPENSE_OPTIONS: CategoryOption<ExpenseCategory>[] = [
-  { label: 'Food', value: 'Food' },
-  { label: 'Transport', value: 'Transport' },
-  { label: 'Bills', value: 'Bills' },
-  { label: 'Shopping', value: 'Shopping' },
-  { label: 'Subscriptions', value: 'Subscriptions' },
-  { label: 'Health', value: 'Health' },
-  { label: 'Leisure', value: 'Entertainment' },
-  { label: 'Others', value: 'Others' },
-];
+const EXPENSE_OPTIONS: CategoryOption<ExpenseCategory>[] = EXPENSE_CATEGORIES.map((c) => ({
+  label: c,
+  value: c,
+}));
 
-const INCOME_OPTIONS: CategoryOption<IncomeCategory>[] = [
-  { label: 'Salary', value: 'Salary' },
-  { label: 'Allowance', value: 'Allowance' },
-  { label: 'Freelance', value: 'Freelance' },
-  { label: 'Gift', value: 'Gifts Received' },
-  { label: 'Refund', value: 'Other Income' },
-  { label: 'Other', value: 'Other Income' },
-];
+const INCOME_OPTIONS: CategoryOption<IncomeCategory>[] = INCOME_CATEGORIES.map((c) => ({
+  label: c,
+  value: c,
+}));
 
 const QUICK_AMOUNTS = [50, 100, 250, 500, 1000];
 
@@ -72,7 +67,6 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
   const wallets = usePipStore((s) => s.wallets);
   const addTransaction = usePipStore((s) => s.addTransaction);
   const triggerFeedback = usePipStore((s) => s.triggerFeedback);
-  const bumpMascot = usePipStore((s) => s.bumpMascot);
 
   const [kind, setKind] = useState<'expense' | 'income'>(initialKind);
   const [amountText, setAmountText] = useState('');
@@ -138,7 +132,7 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
       kind,
       amount,
       category: activeCategory.value,
-      merchant: cleanNote || activeCategory.label,
+      merchant: cleanNote || undefined,
       note: cleanNote || undefined,
       walletId: selectedWallet.id,
       date: new Date().toISOString(),
@@ -150,8 +144,6 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
       subtitle: `${activeCategory.label} · ${selectedWallet.name}`,
       kind: 'success',
     });
-    bumpMascot();
-
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
@@ -357,7 +349,7 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   body: {
     paddingBottom: 8,
   },
