@@ -8,7 +8,7 @@
 > **Lead Developer:** Paul Vaness Ramos  
 > **Documentation:** Ishee Margareth Esteleydes  
 > **Testers:** John Errol Siervo, Angelo Ballan, Mark Anthony Gomez  
-> **Quality Assurance:** Ayessa Digno, Rica Mae Bautista  
+> **Quality Assurance:** Ayessa Digno, Rica Danisse Bautista  
 > **Date:** December 2026
 
 ---

@@ -39,7 +39,7 @@ export const CreditsSheet: React.FC<{ visible: boolean; onClose: () => void }> =
     <View style={styles.creditRow}>
       <Text style={styles.role}>Quality Assurance</Text>
       <Text style={styles.member}>Ayessa Digno</Text>
-      <Text style={styles.member}>Rica Mae Bautista</Text>
+      <Text style={styles.member}>Rica Danisse Bautista</Text>
     </View>
 
     <Text style={styles.ver}>eggy. v1.3.0 · 100% On-Device Intelligence</Text>

@@ -8,7 +8,7 @@ Eggy is a local-first personal finance companion powered by an on-device **Natur
 - **Lead Developer:** Paul Vaness Ramos
 - **Documentation:** Ishee Margareth Esteleydes
 - **Testers:** John Errol Siervo, Angelo Ballan, Mark Anthony Gomez
-- **Quality Assurance:** Ayessa Digno, Rica Mae Bautista
+- **Quality Assurance:** Ayessa Digno, Rica Danisse Bautista
 
 ---
 
