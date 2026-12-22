@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { usePipStore } from '../store/usePipStore';
 import { C, F, themedStyles } from '../theme';
 import type { Personality } from '../types';
 import { loadLockConfig } from '../utils/appLock';
-import { notificationsSupported, requestNotificationPermission } from '../utils/remindersNotify';
+import { requestNotificationPermission } from '../utils/remindersNotify';
+import { playSound } from '../utils/sounds';
 import { ArepIcon } from './ArepIcons';
 import { Sheet } from './Sheet';
 
@@ -16,13 +17,13 @@ interface Props {
   onCustomizePet?: () => void;
   onManageWallets: () => void;
   onOpenAiInspector: () => void;
-  onPreviewWrapped: () => void;
   onOpenCredits: () => void;
   onOpenTerms: () => void;
   onOpenBackup: () => void;
   onOpenReport: () => void;
   onOpenRecurring: () => void;
   onOpenAppLock: () => void;
+  onOpenWrapped?: () => void;
 }
 
 const TONES: { id: Personality; label: string; desc: string }[] = [
@@ -38,13 +39,13 @@ export const SettingsSheet: React.FC<Props> = ({
   onCustomizePet,
   onManageWallets,
   onOpenAiInspector,
-  onPreviewWrapped,
   onOpenCredits,
   onOpenTerms,
   onOpenBackup,
   onOpenReport,
   onOpenRecurring,
   onOpenAppLock,
+  onOpenWrapped,
 }) => {
   const personality = usePipStore((s) => s.personality);
   const setPersonality = usePipStore((s) => s.setPersonality);
@@ -58,8 +59,6 @@ export const SettingsSheet: React.FC<Props> = ({
   const setDarkMode = usePipStore((s) => s.setDarkMode);
   const soundEnabled = usePipStore((s) => s.soundEnabled);
   const setSoundEnabled = usePipStore((s) => s.setSoundEnabled);
-  const musicEnabled = usePipStore((s) => s.musicEnabled);
-  const setMusicEnabled = usePipStore((s) => s.setMusicEnabled);
   const [confirmReset, setConfirmReset] = useState(false);
   const [lockEnabled, setLockEnabled] = useState(false);
   const [notifBusy, setNotifBusy] = useState(false);
@@ -157,7 +156,9 @@ export const SettingsSheet: React.FC<Props> = ({
         <Pressable
           onPress={() => {
             if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
-            setSoundEnabled(!soundEnabled);
+            const next = !soundEnabled;
+            setSoundEnabled(next);
+            if (next) playSound('toggle');
           }}
           style={({ pressed }) => [styles.row, styles.rowDiv, pressed && styles.rowPressed]}
           accessibilityRole="switch"
@@ -175,26 +176,6 @@ export const SettingsSheet: React.FC<Props> = ({
           </View>
         </Pressable>
 
-        <Pressable
-          onPress={() => {
-            if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
-            setMusicEnabled(!musicEnabled);
-          }}
-          style={({ pressed }) => [styles.row, styles.rowDiv, pressed && styles.rowPressed]}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: musicEnabled }}
-        >
-          <View style={[styles.prefIcon, musicEnabled && styles.prefIconOn]}>
-            <ArepIcon name="activity" size={16} color={musicEnabled ? C.emeraldBright : C.ink2} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.rowTitle}>Wrapped music</Text>
-            <Text style={styles.rowSub}>Play a mellow loop while your Year in Review unfolds</Text>
-          </View>
-          <View style={[styles.toggle, musicEnabled && styles.toggleOn]}>
-            <View style={[styles.knob, { backgroundColor: '#FFFFFF' }, musicEnabled && styles.knobOn]} />
-          </View>
-        </Pressable>
       </View>
 
       <Text style={[styles.kicker, { marginTop: 22 }]}>ACCOUNT</Text>
@@ -277,6 +258,22 @@ export const SettingsSheet: React.FC<Props> = ({
           </View>
           <ArepIcon name="chevronRight" size={16} color={C.ink3} />
         </Pressable>
+        {onOpenWrapped && (
+          <Pressable
+            onPress={() => {
+              handleClose();
+              onOpenWrapped();
+            }}
+            style={({ pressed }) => [styles.row, styles.rowDiv, pressed && styles.rowPressed]}
+            accessibilityRole="button"
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Eggy Unscrambled</Text>
+              <Text style={styles.rowSub}>Replay your animated year in review story slides</Text>
+            </View>
+            <ArepIcon name="chevronRight" size={16} color={C.ink3} />
+          </Pressable>
+        )}
         <Pressable
           onPress={() => {
             handleClose();
@@ -351,20 +348,6 @@ export const SettingsSheet: React.FC<Props> = ({
           </View>
         </Pressable>
 
-        <Pressable
-          onPress={() => {
-            handleClose();
-            onPreviewWrapped();
-          }}
-          style={({ pressed }) => [styles.row, styles.rowDiv, pressed && styles.rowPressed]}
-          accessibilityRole="button"
-        >
-          <View style={{ flex: 1 }}>
-            <Text style={styles.rowTitle}>{new Date().getFullYear()} Year in Review</Text>
-            <Text style={styles.rowSub}>Auto-appears on Dec 31 – Jan 1</Text>
-          </View>
-          <ArepIcon name="chevronRight" size={16} color={C.ink3} />
-        </Pressable>
       </View>
 
       <Text style={[styles.kicker, { marginTop: 22 }]}>PRIVACY</Text>
@@ -466,7 +449,7 @@ export const SettingsSheet: React.FC<Props> = ({
 };
 
 const styles = themedStyles({
-  kicker: { fontFamily: F.semi, fontSize: 10.5, color: C.ink3, letterSpacing: 0.9, marginBottom: 6 },
+  kicker: { fontFamily: F.bold, fontSize: 12, color: C.ink2, letterSpacing: 0.7, marginBottom: 8 },
   toneTabs: {
     flexDirection: 'row',
     borderBottomWidth: 1,
@@ -475,30 +458,21 @@ const styles = themedStyles({
   toneTab: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 11,
+    paddingVertical: 12,
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
     marginBottom: -1,
   },
   toneTabOn: { borderBottomColor: C.accent },
-  toneTxt: { fontFamily: F.semi, fontSize: 14.5, lineHeight: 19, color: C.ink2 },
+  toneTxt: { fontFamily: F.semi, fontSize: 15, lineHeight: 20, color: C.ink2 },
   toneTxtOn: { color: C.ink },
-  toneSub: { fontFamily: F.regular, fontSize: 11.5, lineHeight: 15, color: C.ink3, marginTop: 1 },
+  toneSub: { fontFamily: F.regular, fontSize: 12.5, lineHeight: 17, color: C.ink2, marginTop: 2 },
   toneSubOn: { color: C.accentDeep, fontFamily: F.medium },
   list: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.border },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 15, gap: 12 },
   rowPressed: { opacity: 0.6 },
   rowDiv: { borderTopWidth: 1, borderTopColor: C.border },
   prefIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: C.mist,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  prefIconOn: { backgroundColor: C.accentTint },
-  rowIcon: {
     width: 34,
     height: 34,
     borderRadius: 10,
@@ -506,9 +480,10 @@ const styles = themedStyles({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowTitle: { fontFamily: F.semi, fontSize: 14.5, lineHeight: 19, color: C.ink },
-  rowSub: { fontFamily: F.regular, fontSize: 12, lineHeight: 16, color: C.ink2, marginTop: 2 },
-  lockState: { fontFamily: F.semi, fontSize: 12.5, color: C.ink3 },
+  prefIconOn: { backgroundColor: C.accentTint },
+  rowTitle: { fontFamily: F.semi, fontSize: 15, lineHeight: 20, color: C.ink },
+  rowSub: { fontFamily: F.regular, fontSize: 13.5, lineHeight: 19, color: C.ink2, marginTop: 3 },
+  lockState: { fontFamily: F.semi, fontSize: 13.5, color: C.ink2 },
   toggle: { width: 44, height: 26, borderRadius: 13, backgroundColor: C.recessed, padding: 3, justifyContent: 'center' },
   toggleOn: { backgroundColor: C.accent },
   knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF' },
@@ -518,21 +493,21 @@ const styles = themedStyles({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 14,
+    paddingVertical: 15,
     borderRadius: 14,
     backgroundColor: C.dangerTint,
   },
-  resetTxt: { fontFamily: F.semi, fontSize: 14, color: C.danger },
+  resetTxt: { fontFamily: F.semi, fontSize: 14.5, color: C.danger },
   confirmBox: {
     backgroundColor: C.mist,
     borderWidth: 1,
     borderColor: C.border,
     borderRadius: 16,
-    padding: 16,
+    padding: 18,
   },
-  confirmTitle: { fontFamily: F.bold, fontSize: 15, color: C.ink },
-  confirmSub: { fontFamily: F.regular, fontSize: 13, lineHeight: 18, color: C.ink2, marginTop: 3 },
-  confirmBtns: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  confirmTitle: { fontFamily: F.bold, fontSize: 15.5, color: C.ink },
+  confirmSub: { fontFamily: F.regular, fontSize: 14, lineHeight: 20, color: C.ink2, marginTop: 4 },
+  confirmBtns: { flexDirection: 'row', gap: 10, marginTop: 16 },
   cancelBtn: {
     flex: 1,
     paddingVertical: 12,
@@ -542,7 +517,7 @@ const styles = themedStyles({
     backgroundColor: C.bg,
     alignItems: 'center',
   },
-  cancelTxt: { fontFamily: F.semi, fontSize: 13.5, color: C.ink },
+  cancelTxt: { fontFamily: F.semi, fontSize: 14, color: C.ink },
   confirmDangerBtn: {
     flex: 1,
     paddingVertical: 12,
@@ -550,5 +525,5 @@ const styles = themedStyles({
     backgroundColor: C.danger,
     alignItems: 'center',
   },
-  confirmDangerTxt: { fontFamily: F.bold, fontSize: 13.5, color: '#FFFFFF' },
+  confirmDangerTxt: { fontFamily: F.bold, fontSize: 14, color: '#FFFFFF' },
 });

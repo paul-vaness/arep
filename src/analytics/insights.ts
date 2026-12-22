@@ -178,6 +178,7 @@ export interface WrappedData {
   totalIncome: number;
   totalSaved: number;
   txCount: number;
+  expenseCount: number;
   topMerchants: { name: string; total: number; count: number }[];
   topCategory: { name: string; total: number; share: number; conversion: FunConversion };
   biggestDay: { date: string; label: string; total: number; highlights: string[] };
@@ -564,7 +565,8 @@ export function computeWrapped(
 
   const byMerch = new Map<string, { total: number; count: number }>();
   for (const t of expenses) {
-    const k = t.merchant || t.category;
+    const k = t.merchant?.trim();
+    if (!k) continue;
     const prev = byMerch.get(k) ?? { total: 0, count: 0 };
     byMerch.set(k, { total: prev.total + t.amount, count: prev.count + 1 });
   }
@@ -610,15 +612,7 @@ export function computeWrapped(
   let peakH = 0;
   for (let h = 1; h < 24; h++) if (hours[h] > hours[peakH]) peakH = h;
   const hasExp = expenses.length > 0;
-  const quip = !hasExp
-    ? 'Log expenses through the year to unlock your time-of-day pattern.'
-    : peakH >= 22 || peakH <= 3
-      ? 'Most impulse orders happen late at night.'
-      : peakH >= 11 && peakH <= 14
-        ? 'Midday meals drive the bulk of your daily volume.'
-        : peakH >= 15 && peakH <= 18
-          ? 'Afternoon breaks are your most active spending window.'
-          : 'Morning routines lead your daily spending.';
+  const quip = hasExp ? 'Based on the time recorded for each expense.' : 'No expenses recorded.';
 
   const activeSubs = s.subscriptions.filter((x) => x.active);
   const subsYearly = safeRound(
@@ -672,7 +666,7 @@ export function computeWrapped(
     personality = {
       title: 'The Night Owl',
       tag: 'LATE ORDERS',
-      tagline: `${lateNightCount} late-night orders after 10 PM shaped your year.`,
+      tagline: `${lateNightCount} late-night expenses shaped your year.`,
     };
   } else if (topCategory.name === 'Food' && topCategory.share >= 35) {
     personality = {
@@ -693,6 +687,7 @@ export function computeWrapped(
     totalSpent,
     totalIncome,
     totalSaved,
+    expenseCount: expenses.length,
     txCount: yearTxs.length,
     topMerchants,
     topCategory,
@@ -802,7 +797,7 @@ export function getSmartObservations(
     out.push({
       id: 'obs_late',
       tag: 'PATTERN',
-      title: `${lateCount} late-night orders after 10 PM`,
+      title: `${lateCount} late-night expenses`,
       detail: 'Most impulse spending happens late — try a 10 PM pause.',
     });
   }
@@ -828,7 +823,7 @@ export function getSmartObservations(
         id: 'obs_top_cat',
         tag: 'FOCUS',
         title: `${cat} leads your spending at ${peso(info.total)}`,
-        detail: `${info.count} ${info.count === 1 ? 'entry' : 'entries'} logged${monthExp.length > 0 ? ' this month' : ''} · keep logging to spot weekly habits.`,
+        detail: `${info.count} ${info.count === 1 ? 'entry' : 'entries'} logged${monthExp.length > 0 ? ' this month' : ''}.`,
       });
     }
   }
@@ -977,4 +972,89 @@ export function getEggySpeechLines(
   }
 
   return Array.from(new Set(lines));
+}
+
+export interface ContextualReactionEvent {
+  kind: 'expense' | 'income' | 'transfer' | 'goal' | 'bill' | 'loan';
+  amount: number;
+  category?: string;
+  merchant?: string;
+  note?: string;
+  remainingBudget?: number;
+  monthlyBudget?: number;
+}
+
+/**
+ * Generates a warm, witty, human one-liner reacting to what the user just logged.
+ */
+export function getContextualReaction(event: ContextualReactionEvent): string {
+  const { kind, amount, category, merchant, note, remainingBudget, monthlyBudget } = event;
+
+  if (kind === 'income') {
+    return amount >= 10000 ? 'Fresh inflow! Solid cushion for the month.' : 'Fresh inflow! Solid cushion.';
+  }
+  if (kind === 'transfer') {
+    return 'Clean move between accounts.';
+  }
+  if (kind === 'goal') {
+    return 'Closer to your goal — proud of you!';
+  }
+  if (kind === 'bill') {
+    return 'Bill cleared right on time.';
+  }
+  if (kind === 'loan') {
+    return 'Clean slate — one less thing to track.';
+  }
+
+  const hay = `${merchant ?? ''} ${note ?? ''}`.toLowerCase();
+  const isOverBudget = remainingBudget !== undefined && remainingBudget < 0;
+  const isBigPurchase =
+    amount >= 1500 ||
+    (monthlyBudget !== undefined && monthlyBudget > 0 && amount / monthlyBudget >= 0.25);
+
+  if (
+    /coffee|sbux|starbucks|cafe|café|milk\s?tea|boba|kape|latte|espresso|matcha|zus|pickup\s?coffee|bo'?s|tim\s?hortons|coco|macao|gong\s?cha|chatime|tiger\s?sugar/i.test(
+      hay,
+    )
+  ) {
+    if (isOverBudget) return 'Kape secured — let’s keep the rest of the week light.';
+    if (/kape|milk\s?tea|boba|coco|macao/i.test(hay)) return 'Kape secured. Back to saving!';
+    return 'Caffeine funded — smooth pace today.';
+  }
+
+  if (isBigPurchase) {
+    return isOverBudget
+      ? 'Big move logged — that puts us over plan, so let’s coast light.'
+      : 'Big move logged — we can cruise lighter tomorrow.';
+  }
+
+  if (category === 'Food') {
+    return isOverBudget
+      ? 'Good meal logged — let’s balance it out tomorrow.'
+      : 'Good meal logged — still watching your pace.';
+  }
+
+  if (
+    category === 'Transport' ||
+    /grab|angkas|joyride|move\s?it|jeep|mrt|lrt|bus|commute|taxi|gas|fuel|parking|toll/i.test(hay)
+  ) {
+    return 'Safe travels — commute logged.';
+  }
+
+  if (category === 'Groceries') return 'Stocked up — groceries logged.';
+  if (category === 'Bills') return 'Bill cleared right on time.';
+  if (category === 'Subscriptions') return 'Subscription logged — keeping an eye on renewals.';
+  if (category === 'Shopping') return 'Treat logged — keeping tabs on the pace.';
+  if (category === 'Load & Data') return 'Load topped up — staying connected.';
+  if (category === 'Health') return 'Health first — logged and tracked.';
+  if (category === 'Education') return 'Investing in yourself — nicely logged.';
+  if (category === 'Entertainment') return 'Well-earned break — logged cleanly.';
+  if (category === 'Personal Care') return 'Self-care logged — looking sharp.';
+  if (category === 'Gifts & Family') return 'Thoughtful spend — logged for you.';
+
+  if (isOverBudget) return 'Logged — budget’s tight now, let’s cruise easy.';
+  if (monthlyBudget !== undefined && monthlyBudget > 0 && remainingBudget !== undefined) {
+    return `Logged cleanly — ${peso(Math.max(0, remainingBudget))} left in this month’s plan.`;
+  }
+  return 'Logged cleanly — keeping your money tidy.';
 }

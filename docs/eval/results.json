@@ -1,5 +1,5 @@
 {
-  "trainMs": 50.64,
+  "trainMs": 64.92,
   "intentEval": {
     "accuracy": 0.9166666666666666,
     "macroF1": 0.9151591017677975,

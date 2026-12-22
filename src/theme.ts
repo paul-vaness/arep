@@ -4,10 +4,6 @@ import type { Category } from './types';
 
 export type IconName = ArepIconName;
 
-/**
- * arep. Design System — Maya-Inspired Fresh Emerald Green Fintech.
- * Pure white canvas, soft sage-mist panels, obsidian ink, vibrant Maya emerald accent.
- */
 export interface ThemePalette {
   bg: string;
   webBackdrop: string;
@@ -37,30 +33,30 @@ export interface ThemePalette {
 }
 
 const LIGHT: ThemePalette = {
-  bg: '#FFFFFF',          // Pure white crisp fintech canvas
-  webBackdrop: '#F5F7F6', // Subtle desktop outer backdrop around centered mobile frame
-  surface: '#FFFFFF',     // Primary elevated surface
-  mist: '#F5F7F6',        // Soft cool sage-mist panels & icon circles
-  recessed: '#EDF1EF',    // Tracks & muted chips
-  border: '#E7ECE9',      // Crisp subtle hairline border
-  ink: '#0E1111',         // Deep obsidian ink
-  ink2: '#5A6660',        // Secondary slate-sage ink
-  ink3: '#6E7A74',        // Subtle label / placeholder ink
-  accent: '#00B86B',      // Vibrant Maya Emerald primary brand accent
-  accentDeep: '#009958',  // Pressed / deeper emerald
-  accentTint: '#E6F8F0',  // Soft mint pedestal & active tint
-  amber: '#D4A853',       // Warm brushed brass-gold highlight
-  amberTint: '#FEF5E0',   // Soft amber tint
-  warn: '#D97706',        // Clean amber warning
-  warnTint: '#FEF3C7',    // Soft amber pill
-  danger: '#DC2626',      // Crisp red alert
-  dangerTint: '#FEE2E2',  // Soft red tint
-  info: '#0284C7',        // Calm sky blue info
-  infoTint: '#E0F2FE',    // Soft sky tint
-  obsidian: '#0E1111',    // Dark membership card & Year in Review stage
+  bg: '#FAF9F6',
+  webBackdrop: '#F0EFE9',
+  surface: '#FFFFFF',
+  mist: '#F0EFE9',
+  recessed: '#EDF1EF',
+  border: '#E7ECE9',
+  ink: '#20211D',
+  ink2: '#5A6660',
+  ink3: '#656C64',
+  accent: '#286548',
+  accentDeep: '#205C43',
+  accentTint: '#E2EEE5',
+  amber: '#D4A853',
+  amberTint: '#FEF5E0',
+  warn: '#D97706',
+  warnTint: '#FEF3C7',
+  danger: '#DC2626',
+  dangerTint: '#FEE2E2',
+  info: '#0284C7',
+  infoTint: '#E0F2FE',
+  obsidian: '#20211D',
   obsidianCard: '#171C1A',
   obsidianLine: '#262E2B',
-  emeraldBright: '#00D67E', // Bright emerald highlight on dark stages
+  emeraldBright: '#00D67E',
   brass: '#D4A853',
 };
 
@@ -118,14 +114,14 @@ for (const key of Object.keys(LIGHT) as (keyof ThemePalette)[]) {
 
 const BG_MAP_LIGHT_TO_DARK: Record<string, string> = {
   '#FFFFFF': DARK.surface,
-  '#F5F7F6': '#111816',
+  '#F0EFE9': '#111816',
   '#F7FAF8': '#111816',
   '#FAF6F0': '#1A1915',
   '#EDF1EF': DARK.recessed,
   '#E7ECE9': DARK.border,
   '#E2EAE6': DARK.border,
   '#DCE3E0': '#313D39',
-  '#E6F8F0': DARK.accentTint,
+  '#E2EEE5': DARK.accentTint,
   '#FEF5E0': DARK.amberTint,
   '#FEF3C7': DARK.warnTint,
   '#FEE2E2': DARK.dangerTint,
@@ -264,23 +260,23 @@ export const TABULAR = { fontVariant: ['tabular-nums'] as ('tabular-nums')[] };
 /** Bespoke geometric duotone icon per category (zero emojis, zero generic icon packs). */
 export const CAT_ICON: Record<string, { icon: IconName; color: string }> = {
   Food: { icon: 'coffee', color: '#D97706' },
-  Transport: { icon: 'ride', color: '#00B86B' },
+  Transport: { icon: 'ride', color: '#286548' },
   Groceries: { icon: 'bag', color: '#0D9488' },
   Bills: { icon: 'bolt', color: '#CA8A04' },
   Shopping: { icon: 'tag', color: '#7C3AED' },
   Subscriptions: { icon: 'repeat', color: '#0284C7' },
-  'Load & Data': { icon: 'signal', color: '#009958' },
+  'Load & Data': { icon: 'signal', color: '#205C43' },
   Health: { icon: 'heart', color: '#DC2626' },
   Education: { icon: 'book', color: '#4338CA' },
   Entertainment: { icon: 'film', color: '#DB2777' },
   'Personal Care': { icon: 'scissors', color: '#5B6460' },
   'Gifts & Family': { icon: 'gift', color: '#EA580C' },
   Others: { icon: 'layers', color: '#5B6460' },
-  Allowance: { icon: 'wallet', color: '#00B86B' },
-  Salary: { icon: 'cash', color: '#009958' },
+  Allowance: { icon: 'wallet', color: '#286548' },
+  Salary: { icon: 'cash', color: '#205C43' },
   Freelance: { icon: 'code', color: '#0D9488' },
   'Gifts Received': { icon: 'award', color: '#D4A853' },
-  'Other Income': { icon: 'plus', color: '#00B86B' },
+  'Other Income': { icon: 'plus', color: '#286548' },
   Transfer: { icon: 'transfer', color: '#5B6460' },
   Utang: { icon: 'users', color: '#D97706' },
 };
@@ -288,11 +284,11 @@ export const CAT_ICON: Record<string, { icon: IconName; color: string }> = {
 export const catIcon = (c: Category | string) => CAT_ICON[c] ?? CAT_ICON.Others;
 
 export const WALLET_PRESETS: { key: string; name: string; type: 'ewallet' | 'bank' | 'cash' | 'credit'; color: string }[] = [
-  { key: 'gcash', name: 'GCash', type: 'ewallet', color: '#0E1111' },
-  { key: 'maya', name: 'Maya', type: 'ewallet', color: '#00B86B' },
+  { key: 'gcash', name: 'GCash', type: 'ewallet', color: '#20211D' },
+  { key: 'maya', name: 'Maya', type: 'ewallet', color: '#286548' },
   { key: 'gotyme', name: 'GoTyme', type: 'bank', color: '#0D9488' },
   { key: 'shopeepay', name: 'ShopeePay', type: 'ewallet', color: '#EA580C' },
-  { key: 'grabpay', name: 'GrabPay', type: 'ewallet', color: '#009958' },
+  { key: 'grabpay', name: 'GrabPay', type: 'ewallet', color: '#205C43' },
   { key: 'bpi', name: 'BPI', type: 'bank', color: '#B91C1C' },
   { key: 'bdo', name: 'BDO', type: 'bank', color: '#1D4ED8' },
   { key: 'unionbank', name: 'UnionBank', type: 'bank', color: '#D97706' },
@@ -303,10 +299,10 @@ export const WALLET_PRESETS: { key: string; name: string; type: 'ewallet' | 'ban
   { key: 'credit', name: 'Credit Card', type: 'credit', color: '#191D1C' },
 ];
 
-export const AVATAR_COLORS = ['#00B86B', '#0E1111', '#0D9488', '#D97706', '#4F46E5', '#E11D48'];
+export const AVATAR_COLORS = ['#286548', '#20211D', '#0D9488', '#D97706', '#4F46E5', '#E11D48'];
 
 export const softShadow = {
-  shadowColor: '#0E1111',
+  shadowColor: '#20211D',
   shadowOpacity: 0.06,
   shadowRadius: 16,
   shadowOffset: { width: 0, height: 6 },

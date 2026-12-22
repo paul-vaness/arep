@@ -1,14 +1,13 @@
 import * as Haptics from 'expo-haptics';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Platform,
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { WALLET_COLORS, WALLET_TYPE_LABELS } from '../data/seed';
+import { WALLET_CATALOG, WALLET_COLORS, WALLET_TYPE_LABELS } from '../data/seed';
 import { usePipStore } from '../store/usePipStore';
 import { C, F, TABULAR, themedStyles } from '../theme';
 import type { Wallet, WalletType } from '../types';
@@ -30,23 +29,7 @@ interface BankPresetItem {
   fallbackColor: string;
 }
 
-const POPULAR_BANKS: BankPresetItem[] = [
-  { name: 'GCash', type: 'ewallet', fallbackColor: '#007DFE' },
-  { name: 'Maya', type: 'ewallet', fallbackColor: '#00B86B' },
-  { name: 'BPI', type: 'bank', fallbackColor: '#B11116' },
-  { name: 'BDO', type: 'bank', fallbackColor: '#0038A8' },
-  { name: 'UnionBank', type: 'bank', fallbackColor: '#FF6B00' },
-  { name: 'SeaBank', type: 'bank', fallbackColor: '#F2542D' },
-  { name: 'GoTyme', type: 'bank', fallbackColor: '#00B8B0' },
-  { name: 'Metrobank', type: 'bank', fallbackColor: '#0033A0' },
-  { name: 'RCBC', type: 'bank', fallbackColor: '#0057B8' },
-  { name: 'LandBank', type: 'bank', fallbackColor: '#00843D' },
-  { name: 'Security Bank', type: 'bank', fallbackColor: '#004B87' },
-  { name: 'CIMB', type: 'bank', fallbackColor: '#C8102E' },
-  { name: 'PayPal', type: 'ewallet', fallbackColor: '#003087' },
-  { name: 'Wise', type: 'bank', fallbackColor: '#9FE870' },
-  { name: 'Cash', type: 'cash', fallbackColor: '#00B86B' },
-];
+const POPULAR_BANKS: BankPresetItem[] = WALLET_CATALOG.map(({name,type,color})=>({name,type,fallbackColor:color}));
 
 const WALLET_TYPES: WalletType[] = ['ewallet', 'bank', 'cash', 'savings', 'credit'];
 
@@ -58,7 +41,9 @@ function parseBalance(raw: string): number {
   return Number.isFinite(num) && num >= 0 ? Math.round(num * 100) / 100 : 0;
 }
 
-export const BankPickerModal: React.FC<BankPickerModalProps> = ({
+export const BankPickerModal: React.FC<BankPickerModalProps> = props => props.visible ? <BankEditor key={props.editingWallet?.id ?? 'add'} {...props}/> : null;
+
+const BankEditor: React.FC<BankPickerModalProps> = ({
   visible,
   onClose,
   editingWallet = null,
@@ -71,49 +56,18 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
   const triggerFeedback = usePipStore((s) => s.triggerFeedback);
   const wallets = usePipStore((s) => s.wallets);
 
-  const [step, setStep] = useState<'pick' | 'configure'>('pick');
+  const [step, setStep] = useState<'pick' | 'configure'>(editingWallet ? 'configure' : 'pick');
   const [search, setSearch] = useState('');
 
   // Configure state
-  const [name, setName] = useState('');
-  const [type, setType] = useState<WalletType>('bank');
-  const [color, setColor] = useState<string>(WALLET_COLORS[1] ?? C.accent);
-  const [balanceText, setBalanceText] = useState('');
-  const [isCustom, setIsCustom] = useState(false);
-  const [showColors, setShowColors] = useState(false);
+  const [name, setName] = useState(editingWallet?.name ?? '');
+  const [type, setType] = useState<WalletType>(editingWallet?.type ?? 'bank');
+  const [color, setColor] = useState<string>(editingWallet?.color || WALLET_COLORS[1] || C.accent);
+  const [balanceText, setBalanceText] = useState(editingWallet?.balance ? String(editingWallet.balance) : '');
+  const [isCustom, setIsCustom] = useState(!!editingWallet?.isCustom);
+  const [showColors, setShowColors] = useState(!!editingWallet);
   const [error, setError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
-
-  useEffect(() => {
-    if (!visible) return;
-    setSearch('');
-    setError(null);
-    setConfirmRemove(false);
-
-    if (editingWallet) {
-      setStep('configure');
-      setName(editingWallet.name);
-      setType(editingWallet.type);
-      setColor(editingWallet.color || getBankBrandColor(editingWallet.name, C.accent));
-      setBalanceText(
-        editingWallet.balance === 0
-          ? ''
-          : editingWallet.balance % 1 === 0
-            ? String(Math.round(editingWallet.balance))
-            : editingWallet.balance.toFixed(2),
-      );
-      setIsCustom(Boolean(editingWallet.isCustom));
-      setShowColors(true);
-    } else {
-      setStep('pick');
-      setName('');
-      setType('bank');
-      setColor(WALLET_COLORS[1] ?? C.accent);
-      setBalanceText('');
-      setIsCustom(false);
-      setShowColors(false);
-    }
-  }, [visible, editingWallet]);
 
   const trimmedSearch = search.trim();
   const filteredBanks = useMemo(() => {
@@ -274,7 +228,7 @@ export const BankPickerModal: React.FC<BankPickerModalProps> = ({
               />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.customRowTitle} numberOfLines={1}>
-                  Create "{trimmedSearch}"
+                  Create “{trimmedSearch}”
                 </Text>
                 <Text style={styles.customRowSub}>Add as custom account</Text>
               </View>

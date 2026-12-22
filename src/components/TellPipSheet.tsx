@@ -27,7 +27,7 @@ import { ArepIcon } from './ArepIcons';
 import { BankLogo, getBankBrandColor } from './BankLogo';
 import { EggyAvatar } from './EggyPet';
 
-export type SlashTarget = 'home' | 'wallets' | 'activity' | 'profile' | 'wrapped';
+export type SlashTarget = 'home' | 'wallets' | 'activity' | 'profile';
 export type TellPipInitialMode = 'chat' | 'sms' | 'log' | 'transfer' | 'ask';
 
 export interface TellPipSheetProps {
@@ -326,8 +326,8 @@ const UpArrowIcon: React.FC<{ color: string; size?: number }> = ({ color, size =
 );
 
 const AnimatedBubbleEnter: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(10)).current;
+  const [opacity] = useState(() => new Animated.Value(0));
+  const [translateY] = useState(() => new Animated.Value(10));
 
   useEffect(() => {
     Animated.parallel([
@@ -504,16 +504,16 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
   const firstName = useMemo(() => (profile?.name || '').trim().split(/\s+/)[0] || '', [profile]);
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => [buildOpeningMessage(firstName, initialMode)]);
-  const [composer, setComposer] = useState('');
+  const [composer, setComposer] = useState(initialText || '');
   const [isTyping, setIsTyping] = useState(false);
-  const [smsOpen, setSmsOpen] = useState(false);
+  const [smsOpen, setSmsOpen] = useState(initialMode === 'sms');
   const [smsDraft, setSmsDraft] = useState('');
   const [smsHint, setSmsHint] = useState<string | null>(null);
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const backdropAnim = useRef(new Animated.Value(0)).current;
-  const sheetAnim = useRef(new Animated.Value(60)).current;
+  const [backdropAnim] = useState(() => new Animated.Value(0));
+  const [sheetAnim] = useState(() => new Animated.Value(60));
 
   const scrollToBottom = useCallback((animated = true) => {
     requestAnimationFrame(() => {
@@ -523,13 +523,6 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
 
   useEffect(() => {
     if (visible) {
-      setMessages([buildOpeningMessage(firstName, initialMode)]);
-      setComposer(initialText || '');
-      setIsTyping(false);
-      setSmsOpen(initialMode === 'sms');
-      setSmsDraft('');
-      setSmsHint(null);
-
       backdropAnim.setValue(0);
       sheetAnim.setValue(60);
       Animated.parallel([
@@ -540,7 +533,7 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
     return () => {
       if (replyTimer.current) clearTimeout(replyTimer.current);
     };
-  }, [visible, initialMode, initialText, firstName, backdropAnim, sheetAnim]);
+  }, [visible, backdropAnim, sheetAnim]);
 
   useEffect(() => {
     if (!visible) return;
@@ -578,11 +571,6 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
   const handleSlash = useCallback(
     (cmd: string): string => {
       const c = cmd.toLowerCase().replace('/', '').trim();
-      if (c === 'wrapped' || c === 'year') {
-        onClose();
-        onNavigate?.('wrapped');
-        return 'Opening your Year in Review.';
-      }
       if (c === 'wallets' || c === 'bills' || c === 'loans' || c === 'goals') {
         onClose();
         onNavigate?.('wallets');
@@ -1760,7 +1748,7 @@ export const TellPipSheet: React.FC<TellPipSheetProps> = ({
               <TextInput
                 value={composer}
                 onChangeText={setComposer}
-                placeholder="Message Eggy..."
+                placeholder="Ask or log a purchase…"
                 placeholderTextColor={C.ink3}
                 multiline
                 maxLength={600}

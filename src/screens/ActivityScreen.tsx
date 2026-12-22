@@ -14,7 +14,6 @@ import { useNow } from '../utils/useNow';
 interface Props {
   onSelectTx: (tx: Transaction) => void;
   onQuickAdd: () => void;
-  onQuickAddIncome?: () => void;
   onOpenReport?: () => void;
 }
 
@@ -38,9 +37,11 @@ const DATE_RANGES: { id: DateRange; label: string }[] = [
   { id: 'today', label: 'Today' },
 ];
 
-export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuickAddIncome, onOpenReport }) => {
+export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onOpenReport }) => {
   const transactions = usePipStore((s) => s.transactions);
   const wallets = usePipStore((s) => s.wallets);
+  const darkMode = usePipStore((s) => s.darkMode);
+  const primaryBtnBg = darkMode ? '#168053' : C.accent;
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [walletFilter, setWalletFilter] = useState<string>('all');
   const [dateRange, setDateRange] = useState<DateRange>('all');
@@ -129,7 +130,7 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
   };
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: C.bg }]}>
       {/* Wordmark-ONLY Top Bar */}
       <View style={styles.topBar}>
         <ArepLogo size={26} showMark={false} />
@@ -137,7 +138,11 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
           {onOpenReport && (
             <Pressable
               onPress={onOpenReport}
-              style={({ pressed }) => [styles.reportBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.reportBtn,
+                { backgroundColor: C.surface, borderColor: C.border },
+                pressed && styles.pressed,
+              ]}
               hitSlop={6}
               accessibilityRole="button"
               accessibilityLabel="Open monthly report"
@@ -147,10 +152,10 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
           )}
           <Pressable
             onPress={onQuickAdd}
-            style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}
+            style={({ pressed }) => [styles.addBtn, { backgroundColor: primaryBtnBg }, pressed && styles.pressed]}
             hitSlop={6}
             accessibilityRole="button"
-            accessibilityLabel="Log a transaction"
+            accessibilityLabel="Add transaction"
           >
             <ArepIcon name="plus" size={14} color="#FFFFFF" />
             <Text style={styles.addTxt}>Log</Text>
@@ -160,7 +165,7 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
 
       <View style={styles.controls}>
         {/* Search Input */}
-        <View style={styles.searchWrap}>
+        <View style={[styles.searchWrap, { backgroundColor: C.surface, borderColor: C.border }]}>
           <ArepIcon name="search" size={16} color={C.ink3} />
           <TextInput
             value={q}
@@ -177,7 +182,7 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
         </View>
 
         {/* Single-Row Type Underline Tabs (ZERO pill-on-pills) */}
-        <View style={styles.filterRow}>
+        <View style={[styles.filterRow, { borderBottomColor: C.border }]}>
           {KIND_TABS.map((tab) => {
             const on = kindFilter === tab.id;
             return (
@@ -188,7 +193,7 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
                   setKindFilter(tab.id);
                   setLimit(35);
                 }}
-                style={[styles.filterTab, on && styles.filterTabOn]}
+                style={[styles.filterTab, on && { borderBottomColor: C.accent }]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
               >
@@ -210,11 +215,20 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
                 if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
                 setWalletFilter('all');
               }}
-              style={[styles.accountChip, walletFilter === 'all' && styles.accountChipOn]}
+              style={[
+                styles.accountChip,
+                { borderColor: C.border, backgroundColor: C.surface },
+                walletFilter === 'all' && { borderColor: C.accent, backgroundColor: C.accentTint },
+              ]}
               accessibilityRole="button"
               accessibilityState={{ selected: walletFilter === 'all' }}
             >
-              <Text style={[styles.accountChipTxt, walletFilter === 'all' && styles.accountChipTxtOn]}>
+              <Text
+                style={[
+                  styles.accountChipTxt,
+                  walletFilter === 'all' && { fontFamily: F.bold, color: C.accentDeep },
+                ]}
+              >
                 All accounts
               </Text>
             </Pressable>
@@ -228,12 +242,18 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
                     setWalletFilter(on ? 'all' : w.id);
                     setLimit(35);
                   }}
-                  style={[styles.accountChip, on && styles.accountChipOn]}
+                  style={[
+                    styles.accountChip,
+                    { borderColor: C.border, backgroundColor: C.surface },
+                    on && { borderColor: C.accent, backgroundColor: C.accentTint },
+                  ]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
                 >
                   <BankLogo name={w.name} color={w.color} size={16} rounded={5} />
-                  <Text style={[styles.accountChipTxt, on && styles.accountChipTxtOn]}>{w.name}</Text>
+                  <Text style={[styles.accountChipTxt, on && { fontFamily: F.bold, color: C.accentDeep }]}>
+                    {w.name}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -253,11 +273,13 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
                     setDateRange(d.id);
                     setLimit(35);
                   }}
-                  style={[styles.dateChip, on && styles.dateChipOn]}
+                  style={[styles.dateChip, on && { backgroundColor: C.accentTint }]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
                 >
-                  <Text style={[styles.dateChipTxt, on && styles.dateChipTxtOn]}>{d.label}</Text>
+                  <Text style={[styles.dateChipTxt, on && { fontFamily: F.bold, color: C.accentDeep }]}>
+                    {d.label}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -268,7 +290,11 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
               if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
               setSortBy((s) => (s === 'newest' ? 'highest' : 'newest'));
             }}
-            style={({ pressed }) => [styles.sortToggle, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.sortToggle,
+              { borderColor: C.border, backgroundColor: C.surface },
+              pressed && styles.pressed,
+            ]}
             hitSlop={6}
             accessibilityRole="button"
             accessibilityLabel={`Sort by ${sortBy === 'newest' ? 'newest' : 'highest amount'}. Switch to ${sortBy === 'newest' ? 'highest amount' : 'newest'}`}
@@ -286,21 +312,25 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
       >
         {/* Live Filtered Summary Strip (when entries exist) */}
         {transactions.length > 0 && filtered.length > 0 && (
-          <View style={styles.summaryStrip}>
+          <View style={[styles.summaryStrip, { backgroundColor: C.surface, borderColor: C.border }]}>
             <View style={styles.summaryCol}>
               <Text style={styles.summaryLbl}>Spent</Text>
-              <Text style={[styles.summaryVal, TABULAR]} numberOfLines={1}>
+              <Text style={[styles.summaryVal, TABULAR]} numberOfLines={1} adjustsFontSizeToFit>
                 {peso(summary.spent)}
               </Text>
             </View>
-            <View style={styles.summaryDiv} />
+            <View style={[styles.summaryDiv, { backgroundColor: C.border }]} />
             <View style={styles.summaryCol}>
               <Text style={styles.summaryLbl}>Received</Text>
-              <Text style={[styles.summaryVal, TABULAR, { color: C.accentDeep }]} numberOfLines={1}>
+              <Text
+                style={[styles.summaryVal, TABULAR, { color: C.accentDeep }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
                 {peso(summary.received)}
               </Text>
             </View>
-            <View style={styles.summaryDiv} />
+            <View style={[styles.summaryDiv, { backgroundColor: C.border }]} />
             <View style={styles.summaryCol}>
               <Text style={styles.summaryLbl}>Net</Text>
               <Text
@@ -310,6 +340,7 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
                   { color: summary.net >= 0 ? C.accentDeep : C.ink },
                 ]}
                 numberOfLines={1}
+                adjustsFontSizeToFit
               >
                 {summary.net > 0 ? '+' : ''}
                 {peso(summary.net)}
@@ -322,25 +353,16 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No activity yet</Text>
             <Text style={styles.emptySub}>
-              Every expense, income, transfer, and bank SMS you log appears here grouped by date.
+              Your transactions will appear here by date.
             </Text>
             <View style={styles.emptyCtaRow}>
               <Pressable
                 onPress={onQuickAdd}
-                style={({ pressed }) => [styles.emptyCta, pressed && styles.addBtnPressed]}
+                style={({ pressed }) => [styles.emptyCta, { backgroundColor: primaryBtnBg }, pressed && styles.pressed]}
                 accessibilityRole="button"
               >
-                <Text style={styles.emptyCtaTxt}>Log first expense</Text>
+                <Text style={styles.emptyCtaTxt}>Add transaction</Text>
               </Pressable>
-              {onQuickAddIncome && (
-                <Pressable
-                  onPress={onQuickAddIncome}
-                  style={({ pressed }) => [styles.emptyCtaSecondary, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.emptyCtaSecondaryTxt}>Log income</Text>
-                </Pressable>
-              )}
             </View>
           </View>
         ) : grouped.length === 0 ? (
@@ -352,18 +374,18 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
                 style={({ pressed }) => [{ marginTop: 10 }, pressed && styles.pressed]}
                 accessibilityRole="button"
               >
-                <Text style={styles.resetFilterTxt}>Clear filters</Text>
+                <Text style={[styles.resetFilterTxt, { color: C.accentDeep }]}>Clear filters</Text>
               </Pressable>
             )}
           </View>
         ) : (
           grouped.map((g) => (
             <View key={g.label} style={styles.daySection}>
-              <View style={styles.dayHdrRow}>
+              <View style={[styles.dayHdrRow, { borderBottomColor: C.border }]}>
                 <Text style={styles.dayHdr}>{g.label.toUpperCase()}</Text>
                 <Text style={styles.dayCount}>{g.items.length}</Text>
               </View>
-              <View style={styles.dayCard}>
+              <View>
                 {g.items.map((tx, idx) => {
                   const w = walletMap.get(tx.walletId);
                   const toW = tx.toWalletId ? walletMap.get(tx.toWalletId) : undefined;
@@ -372,12 +394,16 @@ export const ActivityScreen: React.FC<Props> = ({ onSelectTx, onQuickAdd, onQuic
                     <Pressable
                       key={tx.id}
                       onPress={() => onSelectTx(tx)}
-                      style={({ pressed }) => [styles.row, idx > 0 && styles.rowDiv, pressed && styles.rowPressed]}
+                      style={({ pressed }) => [
+                        styles.row,
+                        idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border },
+                        pressed && styles.rowPressed,
+                      ]}
                       accessibilityRole="button"
                       accessibilityLabel={`${tx.merchant || tx.category}, ${peso(tx.amount)}`}
                     >
                       <BankLogo name={w?.name ?? tx.category} color={w?.color} size={36} rounded={11} />
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.title} numberOfLines={1}>
                           {tx.merchant || tx.category}
                         </Text>
@@ -444,9 +470,9 @@ const styles = themedStyles({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
-    backgroundColor: C.mist,
+    backgroundColor: C.surface,
   },
   reportBtnTxt: { fontFamily: F.semi, fontSize: 12.5, color: C.ink },
   addTxt: { fontFamily: F.bold, fontSize: 13, color: '#FFFFFF' },
@@ -455,8 +481,8 @@ const styles = themedStyles({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: C.mist,
-    borderWidth: 1,
+    backgroundColor: C.surface,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
     paddingHorizontal: 14,
     paddingVertical: 11,
@@ -466,9 +492,9 @@ const styles = themedStyles({
   searchInput: { flex: 1, fontFamily: F.medium, fontSize: 14, color: C.ink, padding: 0 },
   filterRow: {
     flexDirection: 'row',
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: C.border,
-    gap: 22,
+    gap: 20,
   },
   filterTab: {
     paddingVertical: 10,
@@ -494,9 +520,9 @@ const styles = themedStyles({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
-    backgroundColor: C.bg,
+    backgroundColor: C.surface,
   },
   accountChipOn: {
     borderColor: C.accent,
@@ -535,9 +561,9 @@ const styles = themedStyles({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
-    backgroundColor: C.bg,
+    backgroundColor: C.surface,
   },
   sortToggleTxt: { fontFamily: F.semi, fontSize: 12, color: C.ink },
 
@@ -547,21 +573,22 @@ const styles = themedStyles({
   summaryStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: C.mist,
-    borderWidth: 1,
+    backgroundColor: C.surface,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
-    borderRadius: 16,
+    borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 8,
     marginBottom: 18,
   },
   summaryCol: {
     flex: 1,
+    minWidth: 0,
     alignItems: 'center',
     paddingHorizontal: 4,
   },
   summaryDiv: {
-    width: 1,
+    width: StyleSheet.hairlineWidth,
     height: 26,
     backgroundColor: C.border,
   },
@@ -582,20 +609,13 @@ const styles = themedStyles({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    paddingBottom: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 2,
   },
   dayHdr: { fontFamily: F.bold, fontSize: 11, color: C.ink3, letterSpacing: 0.9 },
   dayCount: { fontFamily: F.medium, fontSize: 11.5, color: C.ink3 },
-  dayCard: {
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.border,
-    borderRadius: 18,
-    paddingHorizontal: 15,
-  },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 12 },
-  rowDiv: { borderTopWidth: 1, borderTopColor: C.border },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 13, gap: 12 },
   rowPressed: { opacity: 0.65 },
   pressed: { opacity: 0.6 },
   title: { fontFamily: F.semi, fontSize: 14.5, color: C.ink },
@@ -604,10 +624,10 @@ const styles = themedStyles({
 
   emptyCard: {
     backgroundColor: C.surface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
-    borderRadius: 20,
-    padding: 20,
+    borderRadius: 16,
+    padding: 18,
     alignItems: 'flex-start',
     marginTop: 6,
   },
@@ -621,21 +641,12 @@ const styles = themedStyles({
     borderRadius: 12,
   },
   emptyCtaTxt: { fontFamily: F.bold, fontSize: 13.5, color: '#FFFFFF' },
-  emptyCtaSecondary: {
-    borderWidth: 1,
-    borderColor: C.border,
-    backgroundColor: C.mist,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  emptyCtaSecondaryTxt: { fontFamily: F.semi, fontSize: 13, color: C.ink },
 
   emptyBox: { paddingVertical: 44, alignItems: 'center' },
   emptyTxt: { fontFamily: F.medium, fontSize: 14, color: C.ink3 },
   resetFilterTxt: { fontFamily: F.semi, fontSize: 13.5, color: C.accentDeep },
   moreBtn: {
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
     paddingVertical: 12,
     borderRadius: 14,

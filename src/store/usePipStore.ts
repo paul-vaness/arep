@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { brain } from '../ai/nlp';
+import { getContextualReaction } from '../analytics/insights';
+import { computePetProgress } from '../analytics/petLevel';
 import { DEFAULT_PET } from '../components/EggyPet';
 import { createEmptyState, EMPTY_PROFILE, slugifyWalletKey } from '../data/seed';
 import type {
@@ -25,8 +27,9 @@ import type {
   Wallet,
 } from '../types';
 import { clearLockConfig } from '../utils/appLock';
-import { addCycle, peso, sanitizeHandle, uid } from '../utils/format';
-import { playSound } from '../utils/sound';
+import { effectiveMonthlyBudget } from '../utils/budget';
+import { addCycle, monthBounds, peso, sanitizeHandle, uid } from '../utils/format';
+import { configureSoundSettings, playSound } from '../utils/sounds';
 
 export interface TransferPayload {
   fromWalletId: string;
@@ -47,6 +50,9 @@ export interface PipState {
   hydrated: boolean;
   feedback: FeedbackToast | null;
   mascotPulse: number;
+  levelUpNotice: { level: number; stageName: string } | null;
+  petReactionLine: string | null;
+  petReactionSeq: number;
   lastDeleted: {
     tx: Transaction;
     contribution?: GoalContribution;
@@ -75,6 +81,7 @@ export interface PipState {
   musicEnabled: boolean;
 
   // Achievement & companion telemetry (persisted)
+  xp: number;
   petCount: number;
   customizedPet: boolean;
   smsCount: number;
@@ -93,6 +100,9 @@ export interface PipState {
   triggerFeedback: (payload: Omit<FeedbackToast, 'id'>) => void;
   clearFeedback: () => void;
   bumpMascot: () => void;
+  awardXp: (amount: number) => void;
+  clearLevelUp: () => void;
+  clearPetReaction: () => void;
 
   // Eggy companion & telemetry actions
   updatePet: (patch: Partial<EggyPetConfig>) => void;
@@ -234,6 +244,30 @@ function countTransfers(transactions: Transaction[]): number {
   return transactions.filter((t) => t.kind === 'transfer').length;
 }
 
+function getBudgetContext(
+  transactions: Transaction[],
+  budgets: Budget[],
+  profile: UserProfile,
+  extraExpense = 0,
+): { monthlyBudget?: number; remainingBudget?: number } {
+  const monthlyBudget = effectiveMonthlyBudget(profile.monthlyBudget, budgets);
+  if (monthlyBudget <= 0) return {};
+  const now = new Date();
+  const { start, end } = monthBounds(now);
+  const nowMs = now.getTime();
+  const monthSpent = transactions.reduce((sum, item) => {
+    const ts = new Date(item.date).getTime();
+    if (item.kind === 'expense' && ts >= start && ts < end && ts <= nowMs) {
+      return sum + item.amount;
+    }
+    return sum;
+  }, 0);
+  return {
+    monthlyBudget,
+    remainingBudget: monthlyBudget - (monthSpent + extraExpense),
+  };
+}
+
 function normalizeProfile(patch: Partial<UserProfile>, base: UserProfile = EMPTY_PROFILE): UserProfile {
   const merged: UserProfile = {
     ...EMPTY_PROFILE,
@@ -329,6 +363,7 @@ export const usePipStore = create<PipState>()(
           corrections: newCorrections,
           mascotPulse: state.mascotPulse + 1,
         });
+        get().awardXp(20);
       };
 
       return {
@@ -336,6 +371,9 @@ export const usePipStore = create<PipState>()(
         hydrated: false,
         feedback: null,
         mascotPulse: 0,
+        levelUpNotice: null,
+        petReactionLine: null,
+        petReactionSeq: 0,
         lastDeleted: null,
 
         // Clean empty defaults
@@ -347,6 +385,7 @@ export const usePipStore = create<PipState>()(
         darkMode: false,
         soundEnabled: true,
         musicEnabled: true,
+        xp: 0,
         petCount: 0,
         customizedPet: false,
         smsCount: 0,
@@ -359,12 +398,24 @@ export const usePipStore = create<PipState>()(
         setInspectMode: (inspectMode) => set({ inspectMode }),
         setNotificationsEnabled: (notificationsEnabled) => set({ notificationsEnabled }),
         setDarkMode: (darkMode) => set({ darkMode }),
-        setSoundEnabled: (soundEnabled) => set({ soundEnabled }),
-        setMusicEnabled: (musicEnabled) => set({ musicEnabled }),
+        setSoundEnabled: (soundEnabled) => {
+          configureSoundSettings({ soundEnabled, musicEnabled: get().musicEnabled });
+          set({ soundEnabled });
+        },
+        setMusicEnabled: (musicEnabled) => {
+          configureSoundSettings({ soundEnabled: get().soundEnabled, musicEnabled });
+          set({ musicEnabled });
+        },
 
         triggerFeedback: (payload) => {
           feedbackSeq += 1;
-          playSound((payload.kind ?? 'success') === 'success' ? 'success' : (payload.kind === 'warning' ? 'pop' : 'tap'));
+          playSound(
+            (payload.kind ?? 'success') === 'success'
+              ? 'save'
+              : payload.kind === 'warning'
+                ? 'toggle'
+                : 'tap',
+          );
           set({
             feedback: {
               id: Date.now() * 1000 + (feedbackSeq % 1000),
@@ -376,6 +427,34 @@ export const usePipStore = create<PipState>()(
         },
         clearFeedback: () => set({ feedback: null }),
         bumpMascot: () => set((s) => ({ mascotPulse: s.mascotPulse + 1 })),
+        clearLevelUp: () => set({ levelUpNotice: null }),
+        clearPetReaction: () => set({ petReactionLine: null }),
+        awardXp: (amount) => {
+          const delta = Math.round(Number(amount) || 0);
+          if (delta <= 0) return;
+          const prevXp = get().xp;
+          const nextXp = prevXp + delta;
+          const before = computePetProgress(prevXp);
+          const after = computePetProgress(nextXp);
+          set({ xp: nextXp });
+          if (after.level > before.level) {
+            const evolved = after.stage.id !== before.stage.id;
+            playSound('levelUp');
+            feedbackSeq += 1;
+            set((s) => ({
+              levelUpNotice: { level: after.level, stageName: after.stage.name },
+              mascotPulse: s.mascotPulse + 1,
+              feedback: {
+                id: Date.now() * 1000 + (feedbackSeq % 1000),
+                title: `Level Up! Lv ${after.level}`,
+                subtitle: evolved
+                  ? `Eggy evolved · ${after.stage.name}`
+                  : `${after.stage.name} · ${after.stage.tagline}`,
+                kind: 'success',
+              },
+            }));
+          }
+        },
 
         updatePet: (patch) =>
           set((s) => ({
@@ -390,8 +469,13 @@ export const usePipStore = create<PipState>()(
             mascotPulse: s.mascotPulse + 1,
           })),
 
-        recordPetTap: () => set((s) => ({ petCount: s.petCount + 1 })),
-        recordSmsParsed: () => set((s) => ({ smsCount: s.smsCount + 1 })),
+        recordPetTap: () => {
+          set((s) => ({ petCount: s.petCount + 1 }));
+        },
+        recordSmsParsed: () => {
+          set((s) => ({ smsCount: s.smsCount + 1 }));
+          get().awardXp(20);
+        },
 
         completeOnboarding: ({ profile: profilePatch, wallets: rawWallets }) => {
           const nextProfile = normalizeProfile(profilePatch, EMPTY_PROFILE);
@@ -416,6 +500,9 @@ export const usePipStore = create<PipState>()(
             profile: nextProfile,
             onboarded: true,
             lastDeleted: null,
+            levelUpNotice: null,
+            petReactionLine: null,
+            xp: 0,
             petCount: 0,
             customizedPet: false,
             smsCount: 0,
@@ -449,6 +536,10 @@ export const usePipStore = create<PipState>()(
             inspectMode: false,
             notificationsEnabled: false,
             lastDeleted: null,
+            levelUpNotice: null,
+            petReactionLine: null,
+            petReactionSeq: 0,
+            xp: 0,
             goalContributions: [],
             recurringRules: [],
             petCount: 0,
@@ -514,6 +605,7 @@ export const usePipStore = create<PipState>()(
             wallets: [...s.wallets, wallet],
             mascotPulse: s.mascotPulse + 1,
           }));
+          get().awardXp(15);
           return wallet;
         },
 
@@ -573,11 +665,30 @@ export const usePipStore = create<PipState>()(
             id: uid('tx'),
             amount: round2(Math.abs(Number(t.amount) || 0)),
           };
-          set((s) => ({
-            transactions: [tx, ...s.transactions].sort((a, b) => b.date.localeCompare(a.date)),
-            wallets: applyTxToWallets(s.wallets, tx, 1),
-            mascotPulse: s.mascotPulse + 1,
-          }));
+          set((s) => {
+            const budgetCtx = getBudgetContext(
+              s.transactions,
+              s.budgets,
+              s.profile,
+              tx.kind === 'expense' ? tx.amount : 0,
+            );
+            const reactionLine = getContextualReaction({
+              kind: tx.kind,
+              amount: tx.amount,
+              category: tx.category,
+              merchant: tx.merchant,
+              note: tx.note,
+              ...budgetCtx,
+            });
+            return {
+              transactions: [tx, ...s.transactions].sort((a, b) => b.date.localeCompare(a.date)),
+              wallets: applyTxToWallets(s.wallets, tx, 1),
+              mascotPulse: s.mascotPulse + 1,
+              petReactionLine: reactionLine,
+              petReactionSeq: s.petReactionSeq + 1,
+            };
+          });
+          get().awardXp(15);
           return { tx };
         },
 
@@ -616,12 +727,21 @@ export const usePipStore = create<PipState>()(
             source: payload.source ?? 'manual',
           };
 
+          const reactionLine = getContextualReaction({
+            kind: 'transfer',
+            amount: cleanAmount,
+            merchant: tx.merchant,
+            note: tx.note,
+          });
           set((s) => ({
             transactions: [tx, ...s.transactions].sort((a, b) => b.date.localeCompare(a.date)),
             wallets: applyTxToWallets(s.wallets, tx, 1),
             transferCount: s.transferCount + 1,
             mascotPulse: s.mascotPulse + 1,
+            petReactionLine: reactionLine,
+            petReactionSeq: s.petReactionSeq + 1,
           }));
+          get().awardXp(10);
           return tx;
         },
 
@@ -848,13 +968,34 @@ export const usePipStore = create<PipState>()(
           if (!loan || loan.settled) return false;
           const remaining = Math.max(0, round2(loan.principal - loan.paid));
           if (remaining > 0) {
-            return get().payLoan(loanId, remaining, walletId);
+            const ok = get().payLoan(loanId, remaining, walletId);
+            if (ok) {
+              const reactionLine = getContextualReaction({
+                kind: 'loan',
+                amount: remaining,
+                merchant: loan.person,
+              });
+              set((st) => ({
+                petReactionLine: reactionLine,
+                petReactionSeq: st.petReactionSeq + 1,
+              }));
+              get().awardXp(30);
+            }
+            return ok;
           }
+          const reactionLine = getContextualReaction({
+            kind: 'loan',
+            amount: loan.principal,
+            merchant: loan.person,
+          });
           set((st) => ({
             loans: st.loans.map((l) => (l.id === loanId ? { ...l, settled: true } : l)),
             loanSettledCount: st.loanSettledCount + 1,
             mascotPulse: st.mascotPulse + 1,
+            petReactionLine: reactionLine,
+            petReactionSeq: st.petReactionSeq + 1,
           }));
+          get().awardXp(30);
           return true;
         },
 
@@ -983,15 +1124,28 @@ export const usePipStore = create<PipState>()(
             date: nowIso,
             source: 'manual',
           };
-          set((st) => ({
-            bills: st.bills.map((b) =>
-              b.id === billId ? { ...b, amount: amt, lastPaid: nowIso, walletId: wid } : b,
-            ),
-            transactions: sortTransactions([tx, ...st.transactions]),
-            wallets: applyTxToWallets(st.wallets, tx, 1),
-            billPaidCount: st.billPaidCount + 1,
-            mascotPulse: st.mascotPulse + 1,
-          }));
+          set((st) => {
+            const budgetCtx = getBudgetContext(st.transactions, st.budgets, st.profile, amt);
+            const reactionLine = getContextualReaction({
+              kind: 'bill',
+              amount: amt,
+              category: 'Bills',
+              merchant: bill.name,
+              ...budgetCtx,
+            });
+            return {
+              bills: st.bills.map((b) =>
+                b.id === billId ? { ...b, amount: amt, lastPaid: nowIso, walletId: wid } : b,
+              ),
+              transactions: sortTransactions([tx, ...st.transactions]),
+              wallets: applyTxToWallets(st.wallets, tx, 1),
+              billPaidCount: st.billPaidCount + 1,
+              mascotPulse: st.mascotPulse + 1,
+              petReactionLine: reactionLine,
+              petReactionSeq: st.petReactionSeq + 1,
+            };
+          });
+          get().awardXp(25);
           return true;
         },
 
@@ -1091,7 +1245,8 @@ export const usePipStore = create<PipState>()(
           return created;
         },
 
-        contributeGoal: (goalId, amount, walletId) =>
+        contributeGoal: (goalId, amount, walletId) => {
+          let contributed = false;
           set((s) => {
             const goal = s.goals.find((g) => g.id === goalId);
             if (!goal || amount <= 0) return s;
@@ -1108,6 +1263,7 @@ export const usePipStore = create<PipState>()(
                 },
               };
             }
+            contributed = true;
             const nextSaved = round2(goal.saved + cleanAmt);
             const pct = goal.target > 0 ? Math.min(100, Math.round((nextSaved / goal.target) * 100)) : 100;
             const wid = walletId && s.wallets.some((w) => w.id === walletId) ? walletId : undefined;
@@ -1138,12 +1294,19 @@ export const usePipStore = create<PipState>()(
               ...(tx ? { txId: tx.id } : {}),
             };
             feedbackSeq += 1;
+            const reactionLine = getContextualReaction({
+              kind: 'goal',
+              amount: cleanAmt,
+              merchant: goal.name,
+            });
             return {
               goals: s.goals.map((g) => (g.id === goalId ? { ...g, saved: nextSaved } : g)),
               goalContributions: [contribution, ...s.goalContributions],
               transactions: tx ? sortTransactions([tx, ...s.transactions]) : s.transactions,
               wallets: tx ? applyTxToWallets(s.wallets, tx, 1) : s.wallets,
               mascotPulse: s.mascotPulse + 1,
+              petReactionLine: reactionLine,
+              petReactionSeq: s.petReactionSeq + 1,
               feedback: {
                 id: Date.now() * 1000 + (feedbackSeq % 1000),
                 title: `Added ${peso(cleanAmt)}`,
@@ -1151,7 +1314,9 @@ export const usePipStore = create<PipState>()(
                 kind: 'success',
               },
             };
-          }),
+          });
+          if (contributed) get().awardXp(25);
+        },
 
         withdrawGoal: (goalId, amount, walletId) =>
           set((s) => {
@@ -1441,6 +1606,7 @@ export const usePipStore = create<PipState>()(
         darkMode: s.darkMode,
         soundEnabled: s.soundEnabled,
         musicEnabled: s.musicEnabled,
+        xp: s.xp,
         petCount: s.petCount,
         customizedPet: s.customizedPet,
         smsCount: s.smsCount,
@@ -1451,6 +1617,10 @@ export const usePipStore = create<PipState>()(
       onRehydrateStorage: () => (state) => {
         if (state) {
           brain.loadCorrections(state.corrections ?? []);
+          configureSoundSettings({
+            soundEnabled: state.soundEnabled ?? true,
+            musicEnabled: state.musicEnabled ?? true,
+          });
           if (!state.profile?.pet) {
             state.updateProfile({ pet: { ...DEFAULT_PET } });
           }

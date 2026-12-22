@@ -34,6 +34,7 @@ import {
   computeAchievements,
   type AchievementCategory,
 } from '../analytics/achievements';
+import { computePetCharms, computePetProgress } from '../analytics/petLevel';
 import { ArepIcon } from '../components/ArepIcons';
 import { BankLogo } from '../components/BankLogo';
 import { ArepLogo, BadgeMedal } from '../components/BrandMark';
@@ -44,6 +45,7 @@ import { C, F, TABULAR, themedStyles } from '../theme';
 import type { AvatarId, EggyPetConfig, Goal, ProfileCardTheme } from '../types';
 import { effectiveMonthlyBudget as getEffectiveMonthlyBudget } from '../utils/budget';
 import { compactPeso, dayLabel, monthBounds, peso, sanitizeHandle } from '../utils/format';
+import { playSound } from '../utils/sounds';
 import { useNow } from '../utils/useNow';
 
 const webNoOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null;
@@ -277,6 +279,7 @@ interface Props {
   onOpenSettings: () => void;
   onOpenCredits: () => void;
   onOpenTerms: () => void;
+  onOpenWrapped?: () => void;
 }
 
 export const ProfileScreen: React.FC<Props> = ({
@@ -285,6 +288,7 @@ export const ProfileScreen: React.FC<Props> = ({
   onOpenSettings,
   onOpenCredits,
   onOpenTerms,
+  onOpenWrapped,
 }) => {
   const {
     profile,
@@ -298,9 +302,11 @@ export const ProfileScreen: React.FC<Props> = ({
     corrections,
     petCount,
     customizedPet,
+    xp,
     smsCount,
     billPaidCount,
     loanSettledCount,
+    darkMode,
     updateProfile,
     togglePinnedBadge,
     addHighlight,
@@ -324,9 +330,11 @@ export const ProfileScreen: React.FC<Props> = ({
       corrections: s.corrections,
       petCount: s.petCount,
       customizedPet: s.customizedPet,
+      xp: s.xp,
       smsCount: s.smsCount,
       billPaidCount: s.billPaidCount,
       loanSettledCount: s.loanSettledCount,
+      darkMode: s.darkMode,
       updateProfile: s.updateProfile,
       togglePinnedBadge: s.togglePinnedBadge,
       addHighlight: s.addHighlight,
@@ -480,6 +488,19 @@ export const ProfileScreen: React.FC<Props> = ({
   }, [ach.list, profile.pinnedBadges]);
 
   const kaomojiSignature = useMemo(() => formatKaomojiSignature(profile.pet), [profile.pet]);
+  const petProgress = useMemo(() => computePetProgress(xp), [xp]);
+  const petCharms = useMemo(
+    () =>
+      computePetCharms(
+        { transactions, goals, monthlyBudget: effectiveMonthlyBudget, billPaidCount },
+        now,
+      ),
+    [transactions, goals, effectiveMonthlyBudget, billPaidCount, now],
+  );
+  const earnedCharmsCount = useMemo(() => petCharms.filter((c) => c.unlocked).length, [petCharms]);
+  const primaryBtnBg = darkMode ? '#168053' : C.accent;
+  const invertedPillBg = darkMode ? C.ink : C.obsidian;
+  const invertedPillInk = darkMode ? C.bg : '#FFFFFF';
 
   const markNestedPress = () => {
     ignoreCardFlipRef.current = true;
@@ -493,6 +514,7 @@ export const ProfileScreen: React.FC<Props> = ({
     const next = !isFlipped;
     setIsFlipped(next);
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    playSound('flip');
     Animated.spring(flipAnim, {
       toValue: next ? 1 : 0,
       friction: 9,
@@ -504,6 +526,7 @@ export const ProfileScreen: React.FC<Props> = ({
   const flipFront = () => {
     setIsFlipped(false);
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    playSound('flip');
     Animated.spring(flipAnim, {
       toValue: 0,
       friction: 9,
@@ -926,7 +949,7 @@ export const ProfileScreen: React.FC<Props> = ({
   const cardWordmarkFont = Math.max(14, Math.round(16 * cardFit));
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: C.bg }]}>
       {/* Hidden Web File Input (always mounted for instant photo upload from card or editor) */}
       {Platform.OS === 'web'
         ? React.createElement('input', {
@@ -1147,7 +1170,11 @@ export const ProfileScreen: React.FC<Props> = ({
                 <Text style={[styles.cardMemberMeta, { color: activeTheme.muted }]} numberOfLines={1}>
                   Member · •••• {cardLast4}
                 </Text>
-
+                <View style={[styles.cardLevelPill, { backgroundColor: activeTheme.surface, borderColor: activeTheme.line }]}>
+                  <Text style={[styles.cardLevelTxt, TABULAR, { color: activeTheme.accent }]}>
+                    {petProgress.stage.badge} Lv {petProgress.level} · {petProgress.stage.name}
+                  </Text>
+                </View>
               </View>
             </Pressable>
           </Animated.View>
@@ -1239,7 +1266,9 @@ export const ProfileScreen: React.FC<Props> = ({
             >
               <View style={styles.backBioBlock}>
                 <View style={styles.backBioHead}>
-                  <Text style={[styles.backKicker, { color: activeTheme.muted }]}>Profile</Text>
+                  <Text style={[styles.backKicker, TABULAR, { color: activeTheme.muted }]} numberOfLines={1}>
+                    Lv {petProgress.level} · {petProgress.stage.name} · {earnedCharmsCount}/{petCharms.length} Charms
+                  </Text>
                   <Pressable
                     onPress={(e) => {
                       e.stopPropagation?.();
@@ -1329,7 +1358,14 @@ export const ProfileScreen: React.FC<Props> = ({
                   accessibilityRole="button"
                   accessibilityLabel="Edit profile"
                 >
-                  <Text style={styles.backActionPrimaryTxt}>Edit profile</Text>
+                  <Text
+                    style={[
+                      styles.backActionPrimaryTxt,
+                      { color: activeTheme.isLight ? '#FFFFFF' : '#061A12' },
+                    ]}
+                  >
+                    Edit profile
+                  </Text>
                 </Pressable>
 
                 <Pressable
@@ -1357,6 +1393,40 @@ export const ProfileScreen: React.FC<Props> = ({
           </Animated.View>
         </View>
 
+        {/* Eggy Almanac Launch Card (visible after Christmas, or anytime for owner) */}
+        {onOpenWrapped && (() => {
+          const now = new Date();
+          const m = now.getMonth();
+          const d = now.getDate();
+          const isPostChristmas = (m === 11 && d >= 26) || (m === 0 && d <= 7);
+          const normName = (profile.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const normHandle = (profile.handle || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const isOwner = normName === 'paulvanessramos' && normHandle === 'salieri';
+          if (!isPostChristmas && !isOwner) return null;
+          return (
+            <Pressable
+              onPress={() => {
+                if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+                playSound('wrappedOpen');
+                onOpenWrapped();
+              }}
+              style={({ pressed }) => [
+                styles.unscrambledRow,
+                { borderColor: C.border },
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Open Eggy Unscrambled"
+            >
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.unscrambledTitle, { color: C.ink }]}>Eggy Unscrambled</Text>
+                <Text style={[styles.unscrambledSub, { color: C.ink2 }]}>{now.getFullYear()} in focus</Text>
+              </View>
+              <Text style={[styles.unscrambledLink, { color: C.accentDeep }]}>Open →</Text>
+            </Pressable>
+          );
+        })()}
+
         {/* Interactive Savings Goals Section */}
         <View style={styles.section}>
           <View style={styles.secHeader}>
@@ -1369,12 +1439,12 @@ export const ProfileScreen: React.FC<Props> = ({
                 Haptics.selectionAsync().catch(() => {});
                 openNewGoal();
               }}
-              style={({ pressed }) => [styles.addTagBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.addTagBtn, { backgroundColor: C.accentTint }, pressed && styles.pressed]}
               hitSlop={6}
               accessibilityRole="button"
               accessibilityLabel="New savings goal"
             >
-              <Text style={styles.addTagTxt}>+ New goal</Text>
+              <Text style={[styles.addTagTxt, { color: C.accentDeep }]}>+ New goal</Text>
             </Pressable>
           </View>
 
@@ -1405,11 +1475,11 @@ export const ProfileScreen: React.FC<Props> = ({
                           {peso(g.saved)} <Text style={styles.goalTargetMuted}>of {peso(g.target)}</Text>
                         </Text>
                       </View>
-                      <Text style={[styles.goalPct, TABULAR]}>{pct}%</Text>
+                      <Text style={[styles.goalPct, TABULAR, { color: C.accentDeep }]}>{pct}%</Text>
                     </View>
 
-                    <View style={styles.goalTrack}>
-                      <View style={[styles.goalFill, { width: `${pct}%` }]} />
+                    <View style={[styles.goalTrack, { backgroundColor: C.recessed }]}>
+                      <View style={[styles.goalFill, { width: `${pct}%`, backgroundColor: C.accent }]} />
                     </View>
 
                     <View style={styles.goalFootRow}>
@@ -1419,12 +1489,16 @@ export const ProfileScreen: React.FC<Props> = ({
                       <View style={styles.goalActions}>
                         <Pressable
                           onPress={() => openGoalFund(g, 'contribute')}
-                          style={({ pressed }) => [styles.goalAddBtn, pressed && styles.pressed]}
+                          style={({ pressed }) => [
+                            styles.goalAddBtn,
+                            { backgroundColor: C.accentTint },
+                            pressed && styles.pressed,
+                          ]}
                           hitSlop={6}
                           accessibilityRole="button"
                           accessibilityLabel={`Add money to ${g.name}`}
                         >
-                          <Text style={styles.goalAddTxt}>+ Add ₱</Text>
+                          <Text style={[styles.goalAddTxt, { color: C.accentDeep }]}>+ Add ₱</Text>
                         </Pressable>
                         {g.saved > 0 && (
                           <Pressable
@@ -1434,7 +1508,7 @@ export const ProfileScreen: React.FC<Props> = ({
                             accessibilityRole="button"
                             accessibilityLabel={`Withdraw from ${g.name}`}
                           >
-                            <Text style={styles.goalWithdrawTxt}>Withdraw</Text>
+                            <Text style={[styles.goalWithdrawTxt, { color: C.info }]}>Withdraw</Text>
                           </Pressable>
                         )}
                         <Pressable
@@ -1452,7 +1526,12 @@ export const ProfileScreen: React.FC<Props> = ({
                           accessibilityRole="button"
                           accessibilityLabel={confirmGoalId === g.id ? `Confirm remove ${g.name}` : `Remove ${g.name}`}
                         >
-                          <Text style={[styles.goalRemoveTxt, confirmGoalId === g.id && styles.goalRemoveConfirm]}>
+                          <Text
+                            style={[
+                              styles.goalRemoveTxt,
+                              confirmGoalId === g.id && [styles.goalRemoveConfirm, { color: C.danger }],
+                            ]}
+                          >
                             {confirmGoalId === g.id ? 'Tap again' : 'Remove'}
                           </Text>
                         </Pressable>
@@ -1474,11 +1553,11 @@ export const ProfileScreen: React.FC<Props> = ({
             </View>
             <Pressable
               onPress={() => setAddingHighlight((v) => !v)}
-              style={({ pressed }) => [styles.addTagBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.addTagBtn, { backgroundColor: C.accentTint }, pressed && styles.pressed]}
               hitSlop={6}
               accessibilityRole="button"
             >
-              <Text style={styles.addTagTxt}>{addingHighlight ? 'Cancel' : '+ Add'}</Text>
+              <Text style={[styles.addTagTxt, { color: C.accentDeep }]}>{addingHighlight ? 'Cancel' : '+ Add'}</Text>
             </Pressable>
           </View>
 
@@ -1496,7 +1575,11 @@ export const ProfileScreen: React.FC<Props> = ({
               />
               <Pressable
                 onPress={handleAddHighlight}
-                style={({ pressed }) => [styles.highlightSaveBtn, pressed && styles.highlightSaveBtnPressed]}
+                style={({ pressed }) => [
+                  styles.highlightSaveBtn,
+                  { backgroundColor: primaryBtnBg },
+                  pressed && styles.pressed,
+                ]}
                 accessibilityRole="button"
               >
                 <Text style={styles.highlightSaveTxt}>Save</Text>
@@ -1591,7 +1674,7 @@ export const ProfileScreen: React.FC<Props> = ({
                     Haptics.selectionAsync().catch(() => {});
                     setAchStatus(id);
                   }}
-                  style={[styles.statusTab, on && styles.statusTabOn]}
+                  style={[styles.statusTab, on && { borderBottomColor: C.accent }]}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
                 >
@@ -1616,7 +1699,12 @@ export const ProfileScreen: React.FC<Props> = ({
               accessibilityRole="button"
               accessibilityState={{ selected: achCategory === 'all' }}
             >
-              <Text style={[styles.catFilterTxt, achCategory === 'all' && styles.catFilterTxtOn]}>
+              <Text
+                style={[
+                  styles.catFilterTxt,
+                  achCategory === 'all' && [styles.catFilterTxtOn, { color: C.accentDeep }],
+                ]}
+              >
                 All categories
               </Text>
             </Pressable>
@@ -1633,7 +1721,9 @@ export const ProfileScreen: React.FC<Props> = ({
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
                 >
-                  <Text style={[styles.catFilterTxt, on && styles.catFilterTxtOn]}>{cat.label}</Text>
+                  <Text style={[styles.catFilterTxt, on && [styles.catFilterTxtOn, { color: C.accentDeep }]]}>
+                    {cat.label}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -1658,12 +1748,13 @@ export const ProfileScreen: React.FC<Props> = ({
                 <Text style={styles.badgeDetailCat}>{CATEGORY_LABEL_MAP[selectedBadge.category]}</Text>
                 <Text style={styles.badgeDetailDesc}>{selectedBadge.desc}</Text>
                 {!selectedBadge.unlocked && (
-                  <View style={styles.detailProgressTrack}>
+                  <View style={[styles.detailProgressTrack, { backgroundColor: C.recessed }]}>
                     <View
                       style={[
                         styles.detailProgressFill,
                         {
                           width: `${Math.min(100, Math.round((selectedBadge.progress / Math.max(1, selectedBadge.target)) * 100))}%`,
+                          backgroundColor: C.accent,
                         },
                       ]}
                     />
@@ -1680,10 +1771,14 @@ export const ProfileScreen: React.FC<Props> = ({
                         kind: wasPinned ? 'info' : 'success',
                       });
                     }}
-                    style={({ pressed }) => [styles.badgePinBtn, pressed && styles.pressed]}
+                    style={({ pressed }) => [
+                      styles.badgePinBtn,
+                      { backgroundColor: invertedPillBg },
+                      pressed && styles.pressed,
+                    ]}
                     accessibilityRole="button"
                   >
-                    <Text style={styles.badgePinBtnTxt}>
+                    <Text style={[styles.badgePinBtnTxt, { color: invertedPillInk }]}>
                       {(profile.pinnedBadges ?? []).includes(selectedBadge.id)
                         ? 'Remove from showcase'
                         : 'Pin to showcase'}
@@ -1720,8 +1815,16 @@ export const ProfileScreen: React.FC<Props> = ({
                     }}
                     style={({ pressed }) => [
                       styles.achCard,
-                      b.unlocked ? styles.achCardUnlocked : styles.achCardLocked,
-                      isSelected && styles.achSelected,
+                      b.unlocked
+                        ? {
+                            backgroundColor: darkMode ? C.accentTint : '#F3FBF7',
+                            borderColor: darkMode ? '#1F4B38' : '#CBEFD9',
+                          }
+                        : {
+                            backgroundColor: C.surface,
+                            borderColor: C.border,
+                          },
+                      isSelected && { borderColor: C.accent },
                       pressed && styles.achCardPressed,
                     ]}
                     accessibilityRole="button"
@@ -1730,7 +1833,7 @@ export const ProfileScreen: React.FC<Props> = ({
                     <View style={styles.achCardTop}>
                       <BadgeMedal tier={b.tier} shape={b.shape} earned={b.unlocked} size={36} />
                       {isPinned && b.unlocked ? (
-                        <View style={styles.pinDot} />
+                        <View style={[styles.pinDot, { backgroundColor: C.accent }]} />
                       ) : !b.unlocked ? (
                         <ArepIcon name="lock" size={12} color={C.ink3} />
                       ) : null}
@@ -1744,11 +1847,11 @@ export const ProfileScreen: React.FC<Props> = ({
                     </Text>
 
                     {b.unlocked ? (
-                      <Text style={styles.achUnlockedLbl}>Unlocked</Text>
+                      <Text style={[styles.achUnlockedLbl, { color: C.accentDeep }]}>Unlocked</Text>
                     ) : (
                       <View style={styles.achProgWrap}>
-                        <View style={styles.achProgTrack}>
-                          <View style={[styles.achProgFill, { width: `${pct}%` }]} />
+                        <View style={[styles.achProgTrack, { backgroundColor: C.recessed }]}>
+                          <View style={[styles.achProgFill, { width: `${pct}%`, backgroundColor: C.accent }]} />
                         </View>
                         <Text style={[styles.achProgLbl, TABULAR]}>{b.progressLabel}</Text>
                       </View>
@@ -1797,9 +1900,12 @@ export const ProfileScreen: React.FC<Props> = ({
                   Haptics.selectionAsync().catch(() => {});
                   setGName(idea);
                 }}
-                style={[styles.ideaChip, on && styles.ideaChipOn]}
+                style={[
+                  styles.ideaChip,
+                  on && { backgroundColor: C.accentTint, borderColor: C.accent },
+                ]}
               >
-                <Text style={[styles.ideaTxt, on && styles.ideaTxtOn]}>{idea}</Text>
+                <Text style={[styles.ideaTxt, on && { color: C.accentDeep }]}>{idea}</Text>
               </Pressable>
             );
           })}
@@ -1845,9 +1951,12 @@ export const ProfileScreen: React.FC<Props> = ({
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.walletPickRow}>
               <Pressable
                 onPress={() => setGWalletId('')}
-                style={[styles.walletPickBtn, gWalletId === '' && styles.walletPickBtnOn]}
+                style={[
+                  styles.walletPickBtn,
+                  gWalletId === '' && { backgroundColor: C.accentTint, borderColor: C.accent },
+                ]}
               >
-                <Text style={[styles.walletPickTxt, gWalletId === '' && styles.walletPickTxtOn]}>
+                <Text style={[styles.walletPickTxt, gWalletId === '' && { fontFamily: F.bold, color: C.accentDeep }]}>
                   Don't deduct
                 </Text>
               </Pressable>
@@ -1857,10 +1966,15 @@ export const ProfileScreen: React.FC<Props> = ({
                   <Pressable
                     key={w.id}
                     onPress={() => setGWalletId(w.id)}
-                    style={[styles.walletPickBtn, on && styles.walletPickBtnOn]}
+                    style={[
+                      styles.walletPickBtn,
+                      on && { backgroundColor: C.accentTint, borderColor: C.accent },
+                    ]}
                   >
                     <BankLogo name={w.name} color={w.color} size={18} rounded={5} />
-                    <Text style={[styles.walletPickTxt, on && styles.walletPickTxtOn]}>{w.name}</Text>
+                    <Text style={[styles.walletPickTxt, on && { fontFamily: F.bold, color: C.accentDeep }]}>
+                      {w.name}
+                    </Text>
                   </Pressable>
                 );
               })}
@@ -1868,7 +1982,7 @@ export const ProfileScreen: React.FC<Props> = ({
           </>
         )}
 
-        <Pressable onPress={handleCreateGoal} style={styles.saveBtn}>
+        <Pressable onPress={handleCreateGoal} style={[styles.saveBtn, { backgroundColor: primaryBtnBg }]}>
           <Text style={styles.saveBtnTxt}>Create goal</Text>
         </Pressable>
       </Sheet>
@@ -1894,7 +2008,10 @@ export const ProfileScreen: React.FC<Props> = ({
             onPress={handleContributeGoal}
             disabled={!fundCanSubmit}
             accessibilityState={{ disabled: !fundCanSubmit }}
-            style={[styles.saveBtn, !fundCanSubmit && styles.saveBtnDisabled]}
+            style={[
+              styles.saveBtn,
+              { backgroundColor: fundCanSubmit ? primaryBtnBg : C.recessed },
+            ]}
           >
             <Text style={[styles.saveBtnTxt, !fundCanSubmit && styles.saveBtnTxtDisabled]}>
               {fundMode === 'withdraw'
@@ -1927,11 +2044,15 @@ export const ProfileScreen: React.FC<Props> = ({
                   setFundAmt('');
                   setFundMode(mode);
                 }}
-                style={[styles.goalModeBtn, on && styles.goalModeBtnOn, disabled && { opacity: 0.4 }]}
+                style={[
+                  styles.goalModeBtn,
+                  on && { backgroundColor: invertedPillBg },
+                  disabled && { opacity: 0.4 },
+                ]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on, disabled }}
               >
-                <Text style={[styles.goalModeTxt, on && styles.goalModeTxtOn]}>
+                <Text style={[styles.goalModeTxt, on && { color: invertedPillInk }]}>
                   {mode === 'contribute' ? 'Add money' : 'Withdraw'}
                 </Text>
               </Pressable>
@@ -1984,9 +2105,17 @@ export const ProfileScreen: React.FC<Props> = ({
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.walletPickRow}>
               <Pressable
                 onPress={() => setFundWalletId('')}
-                style={[styles.walletPickBtn, fundWalletId === '' && styles.walletPickBtnOn]}
+                style={[
+                  styles.walletPickBtn,
+                  fundWalletId === '' && { backgroundColor: C.accentTint, borderColor: C.accent },
+                ]}
               >
-                <Text style={[styles.walletPickTxt, fundWalletId === '' && styles.walletPickTxtOn]}>
+                <Text
+                  style={[
+                    styles.walletPickTxt,
+                    fundWalletId === '' && { fontFamily: F.bold, color: C.accentDeep },
+                  ]}
+                >
                   {fundMode === 'withdraw' ? "Don't deposit" : "Don't deduct"}
                 </Text>
               </Pressable>
@@ -1996,10 +2125,15 @@ export const ProfileScreen: React.FC<Props> = ({
                   <Pressable
                     key={w.id}
                     onPress={() => setFundWalletId(w.id)}
-                    style={[styles.walletPickBtn, on && styles.walletPickBtnOn]}
+                    style={[
+                      styles.walletPickBtn,
+                      on && { backgroundColor: C.accentTint, borderColor: C.accent },
+                    ]}
                   >
                     <BankLogo name={w.name} color={w.color} size={18} rounded={5} />
-                    <Text style={[styles.walletPickTxt, on && styles.walletPickTxtOn]}>{w.name}</Text>
+                    <Text style={[styles.walletPickTxt, on && { fontFamily: F.bold, color: C.accentDeep }]}>
+                      {w.name}
+                    </Text>
                   </Pressable>
                 );
               })}
@@ -2051,7 +2185,7 @@ export const ProfileScreen: React.FC<Props> = ({
         {/* Profile Photo Upload Card */}
         <Text style={[styles.fKicker, { marginTop: 2 }]}>PROFILE PHOTO</Text>
         <View style={styles.photoUploadCard}>
-          <View style={styles.photoPreviewRing}>
+          <View style={[styles.photoPreviewRing, { borderColor: C.accent, backgroundColor: C.bg }]}>
             {photoVal ? (
               <Image
                 source={{ uri: photoVal }}
@@ -2073,8 +2207,11 @@ export const ProfileScreen: React.FC<Props> = ({
                 : 'Upload a square photo or keep your live Eggy avatar.'}
             </Text>
             <View style={styles.photoBtnsRow}>
-              <Pressable onPress={handlePickPhoto} style={styles.uploadPhotoBtn}>
-                <Text style={styles.uploadPhotoBtnTxt}>
+              <Pressable
+                onPress={handlePickPhoto}
+                style={[styles.uploadPhotoBtn, { backgroundColor: invertedPillBg }]}
+              >
+                <Text style={[styles.uploadPhotoBtnTxt, { color: invertedPillInk }]}>
                   {photoVal ? 'Change photo' : 'Upload photo'}
                 </Text>
               </Pressable>
@@ -2096,7 +2233,7 @@ export const ProfileScreen: React.FC<Props> = ({
             }}
             hitSlop={6}
           >
-            <Text style={styles.editPetLink}>Customize Eggy →</Text>
+            <Text style={[styles.editPetLink, { color: C.accentDeep }]}>Customize Eggy →</Text>
           </Pressable>
         </View>
         <View style={styles.avatarGrid}>
@@ -2110,10 +2247,19 @@ export const ProfileScreen: React.FC<Props> = ({
                   Haptics.selectionAsync().catch(() => {});
                   setAvatarVal(id);
                 }}
-                style={[styles.avatarChoice, on && styles.avatarChoiceOn]}
+                style={[
+                  styles.avatarChoice,
+                  on && { borderColor: C.accent, backgroundColor: C.accentTint },
+                ]}
               >
                 <EggyAvatar pet={profile.pet} bgId={id} size={48} />
-                <Text style={[styles.avatarChoiceLbl, on && styles.avatarChoiceLblOn]} numberOfLines={1}>
+                <Text
+                  style={[
+                    styles.avatarChoiceLbl,
+                    on && { fontFamily: F.bold, color: C.accentDeep },
+                  ]}
+                  numberOfLines={1}
+                >
                   {themeInfo.label}
                 </Text>
               </Pressable>
@@ -2133,7 +2279,11 @@ export const ProfileScreen: React.FC<Props> = ({
                   Haptics.selectionAsync().catch(() => {});
                   setThemeVal(t);
                 }}
-                style={({ pressed }) => [styles.themeChip, on && styles.themeChipOn, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.themeChip,
+                  on && { borderColor: C.accent, backgroundColor: C.accentTint },
+                  pressed && styles.pressed,
+                ]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
               >
@@ -2143,7 +2293,7 @@ export const ProfileScreen: React.FC<Props> = ({
                   end={{ x: 1, y: 1 }}
                   style={[styles.themeSwatch, { borderColor: meta.isLight ? meta.border : meta.accent }]}
                 />
-                <Text style={[styles.themeLbl, on && styles.themeLblOn]}>{meta.label}</Text>
+                <Text style={[styles.themeLbl, on && { color: C.accentDeep }]}>{meta.label}</Text>
               </Pressable>
             );
           })}
@@ -2199,7 +2349,7 @@ export const ProfileScreen: React.FC<Props> = ({
 
           <Pressable
             onPress={saveProfile}
-            style={({ pressed }) => [styles.saveBtn, pressed && styles.saveBtnPressed]}
+            style={({ pressed }) => [styles.saveBtn, { backgroundColor: primaryBtnBg }, pressed && styles.pressed]}
             accessibilityRole="button"
           >
             <Text style={styles.saveBtnTxt}>Save profile</Text>
@@ -2530,10 +2680,10 @@ const styles = themedStyles({
   /* Clean Typography-Only Empty Card */
   emptyTextCard: {
     backgroundColor: C.surface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
-    borderRadius: 18,
-    padding: 18,
+    borderRadius: 16,
+    padding: 16,
   },
   emptyCardTitle: { fontFamily: F.semi, fontSize: 15, color: C.ink },
   emptyCardSub: { fontFamily: F.regular, fontSize: 13, lineHeight: 19, color: C.ink2, marginTop: 3 },
@@ -2543,9 +2693,9 @@ const styles = themedStyles({
   goalList: { gap: 10 },
   goalCard: {
     backgroundColor: C.surface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
-    borderRadius: 18,
+    borderRadius: 16,
     padding: 16,
   },
   goalTopRow: {
@@ -2718,10 +2868,10 @@ const styles = themedStyles({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
-    backgroundColor: C.mist,
-    borderWidth: 1,
+    backgroundColor: C.surface,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
-    borderRadius: 18,
+    borderRadius: 16,
     padding: 15,
     marginBottom: 12,
   },
@@ -2780,9 +2930,9 @@ const styles = themedStyles({
   },
   achCard: {
     width: '48.5%',
-    borderRadius: 18,
+    borderRadius: 16,
     padding: 14,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   achCardUnlocked: {
     backgroundColor: '#F3FBF7',
@@ -2855,7 +3005,7 @@ const styles = themedStyles({
     height: 46,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
     borderRadius: 14,
   },
@@ -3068,4 +3218,48 @@ const styles = themedStyles({
   saveBtnDisabled: { backgroundColor: C.recessed },
   saveBtnTxt: { fontFamily: F.bold, fontSize: 15, color: '#FFFFFF' },
   saveBtnTxtDisabled: { color: C.ink3 },
+
+  cardLevelPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  cardLevelTxt: {
+    fontFamily: F.semi,
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  unscrambledRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: C.border,
+  },
+  unscrambledTitle: {
+    fontFamily: F.bold,
+    fontSize: 16,
+    lineHeight: 21,
+    letterSpacing: -0.2,
+    color: C.ink,
+  },
+  unscrambledSub: {
+    fontFamily: F.regular,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: C.ink2,
+    marginTop: 1,
+  },
+  unscrambledLink: {
+    fontFamily: F.semi,
+    fontSize: 13.5,
+    lineHeight: 18,
+    color: C.accent,
+  },
 });

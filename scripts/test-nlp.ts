@@ -3,9 +3,9 @@
  * Run with: npm run test:nlp
  */
 import assert from 'node:assert/strict';
-import { brain, extractEntities, NaiveBayes, normalize, parseAmount, parseSms, SMS_SAMPLES, tokenize, withBigrams } from '../src/ai/nlp';
+import { brain, extractEntities, NaiveBayes, normalize, parseAmount, parseSms, tokenize, withBigrams } from '../src/ai/nlp';
 import { computeHealthInputs, evaluateMoneyHealth } from '../src/ai/fuzzy/moneyHealth';
-import { buildDemo } from '../src/data/seed';
+import { buildDemo, SMS_SAMPLES } from './fixtures';
 
 let passed = 0;
 let failed = 0;

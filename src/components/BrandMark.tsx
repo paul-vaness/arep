@@ -2,24 +2,34 @@ import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import type { MedalShape, MedalTier } from '../analytics/achievements';
-import { C, F, themedStyles } from '../theme';
+import { C, F, getThemeMode, themedStyles } from '../theme';
 
 const FACE_ICON = require('../../assets/arep/face-icon.png');
 
-/**
- * Clean geometric eggy. wordmark with signature Maya-emerald dot.
- * Wordmark-only by default (showMark = false) so top bars stay ultra-clean.
- */
 export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boolean }> = ({
   size = 24,
   light = false,
   showMark = false,
 }) => {
+  const isDark = light || getThemeMode() === 'dark';
   const markSize = Math.round(size * 1.18);
+  const dotSize = Math.max(5, Math.round(size * 0.22));
+  const dotGap = Math.max(1.5, Math.round(size * 0.055));
   return (
     <View style={styles.logoRow}>
       {showMark && (
-        <View style={[styles.markWrap, { width: markSize, height: markSize, borderRadius: Math.round(markSize * 0.3) }]}>
+        <View
+          style={[
+            styles.markWrap,
+            {
+              width: markSize,
+              height: markSize,
+              borderRadius: Math.round(markSize * 0.28),
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.08)',
+            },
+          ]}
+        >
           <Image source={FACE_ICON} style={{ width: markSize, height: markSize }} resizeMode="cover" />
         </View>
       )}
@@ -31,7 +41,8 @@ export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boo
             styles.logoText,
             {
               fontSize: size,
-              lineHeight: Math.round(size * 1.32),
+              lineHeight: Math.round(size * 1.22),
+              letterSpacing: Number((-size * 0.042).toFixed(2)),
               color: light ? '#FFFFFF' : C.ink,
             },
           ]}
@@ -42,11 +53,12 @@ export const ArepLogo: React.FC<{ size?: number; light?: boolean; showMark?: boo
           style={[
             styles.logoDot,
             {
-              width: Math.max(5.5, Math.round(size * 0.24)),
-              height: Math.max(5.5, Math.round(size * 0.24)),
-              borderRadius: 99,
-              marginBottom: Math.round(size * 0.16),
-              backgroundColor: light ? '#A7F3D0' : C.accent,
+              width: dotSize,
+              height: dotSize,
+              borderRadius: Math.ceil(dotSize / 2),
+              marginLeft: dotGap,
+              marginBottom: Math.round(size * 0.22),
+              backgroundColor: isDark ? '#FFCE58' : '#F2AE1C',
             },
           ]}
         />
@@ -130,7 +142,7 @@ export const BadgeMedal: React.FC<{
 const styles = themedStyles({
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   markWrap: { overflow: 'hidden', backgroundColor: C.accent },
-  wordWrap: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
-  logoText: { fontFamily: F.bold, letterSpacing: -1, includeFontPadding: false },
+  wordWrap: { flexDirection: 'row', alignItems: 'flex-end' },
+  logoText: { fontFamily: F.bold, includeFontPadding: false },
   logoDot: {},
 });

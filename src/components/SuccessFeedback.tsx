@@ -5,6 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 import { usePipStore } from '../store/usePipStore';
 import { C, F, themedStyles } from '../theme';
 import type { FeedbackToast } from '../types';
+import { playSound } from '../utils/sounds';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -78,13 +79,15 @@ export function SuccessFeedback(): React.JSX.Element | null {
 
     setDisplayed(feedback);
 
-    // Safe native haptic notification
+    // Safe native haptic notification + subtle web confirmation chime
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(
         feedback.kind === 'warning'
           ? Haptics.NotificationFeedbackType.Warning
           : Haptics.NotificationFeedbackType.Success,
       ).catch(() => {});
+    } else if (feedback.kind !== 'warning') {
+      playSound('save');
     }
 
     // Reset animated values cleanly

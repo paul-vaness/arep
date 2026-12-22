@@ -16,7 +16,7 @@ import type {
   Wallet,
   WalletType,
 } from '../types';
-import { DAY } from '../utils/format';
+
 
 export interface WalletPreset {
   key: string;
@@ -37,6 +37,25 @@ export const WALLET_CATALOG: WalletPreset[] = [
   { key: 'metrobank', name: 'Metrobank', type: 'bank', color: '#1E3A8A' },
   { key: 'rcbc', name: 'RCBC', type: 'bank', color: '#6D28D9' },
   { key: 'landbank', name: 'LandBank', type: 'bank', color: '#00B86B' },
+  { key: 'shopeepay', name: 'ShopeePay', type: 'ewallet', color: '#EA580C' },
+  { key: 'grabpay', name: 'GrabPay', type: 'ewallet', color: '#047857' },
+  { key: 'bayad', name: 'Bayad', type: 'ewallet', color: '#155E75' },
+  { key: 'paypal', name: 'PayPal', type: 'ewallet', color: '#1E40AF' },
+  { key: 'wise', name: 'Wise', type: 'bank', color: '#6D28D9' },
+  { key: 'securitybank', name: 'Security Bank', type: 'bank', color: '#EA580C' },
+  { key: 'cimb', name: 'CIMB', type: 'bank', color: '#047857' },
+  { key: 'maribank', name: 'MariBank', type: 'bank', color: '#155E75' },
+  { key: 'tonik', name: 'Tonik', type: 'bank', color: '#1E40AF' },
+  { key: 'pnb', name: 'PNB', type: 'bank', color: '#6D28D9' },
+  { key: 'chinabank', name: 'China Bank', type: 'bank', color: '#EA580C' },
+  { key: 'eastwest', name: 'EastWest', type: 'bank', color: '#047857' },
+  { key: 'psbank', name: 'PSBank', type: 'bank', color: '#155E75' },
+  { key: 'aub', name: 'AUB', type: 'bank', color: '#1E40AF' },
+  { key: 'bankofcommerce', name: 'Bank of Commerce', type: 'bank', color: '#6D28D9' },
+  { key: 'bpibanko', name: 'BPI BanKo', type: 'bank', color: '#EA580C' },
+  { key: 'citysavings', name: 'CitySavings', type: 'bank', color: '#047857' },
+  { key: 'philippineveteransbank', name: 'Philippine Veterans Bank', type: 'bank', color: '#155E75' },
+  { key: 'allbank', name: 'AllBank', type: 'bank', color: '#1E40AF' },
   { key: 'cash', name: 'Cash', type: 'cash', color: '#334155' },
 ];
 
@@ -136,76 +155,4 @@ export function createEmptyState(): EmptyState {
     },
     onboarded: false,
   };
-}
-
-export interface TestFixtureState {
-  wallets: Wallet[];
-  transactions: Transaction[];
-  loans: Loan[];
-  subscriptions: Subscription[];
-  bills: Bill[];
-  budgets: Budget[];
-  goals: Goal[];
-}
-
-/**
- * @internal Automated unit-test fixture consumed exclusively by `scripts/test-nlp.ts`.
- * Never imported or used by the application runtime.
- */
-export function buildDemo(now = new Date()): TestFixtureState {
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const d = Math.min(now.getDate(), 15);
-  const at = (dayOffset: number, hr = 12) => {
-    const dt = new Date(y, m, Math.max(1, d - dayOffset), hr, 15, 0, 0);
-    return dt.toISOString();
-  };
-
-  const wallets: Wallet[] = [
-    { id: 'w_gcash', key: 'gcash', name: 'GCash', type: 'ewallet', balance: 2140.5, color: '#007DFE' },
-    { id: 'w_maya', key: 'maya', name: 'Maya', type: 'ewallet', balance: 865, color: '#00B86B' },
-    { id: 'w_bpi', key: 'bpi', name: 'BPI', type: 'bank', balance: 18420.75, color: '#B91C1C' },
-    { id: 'w_gotyme', key: 'gotyme', name: 'GoTyme', type: 'bank', balance: 6200, color: '#0F766E' },
-    { id: 'w_cash', key: 'cash', name: 'Cash', type: 'cash', balance: 640, color: '#334155' },
-  ];
-
-  const transactions: Transaction[] = [
-    { id: 'fx_1', kind: 'income', amount: 12000, category: 'Salary', merchant: 'Payroll', walletId: 'w_bpi', date: at(10, 9), source: 'seed' },
-    { id: 'fx_2', kind: 'expense', amount: 245, category: 'Food', merchant: 'Jollibee', walletId: 'w_gcash', date: at(1, 12), source: 'seed' },
-    { id: 'fx_3', kind: 'expense', amount: 185, category: 'Food', merchant: 'Carinderia', walletId: 'w_cash', date: at(2, 13), source: 'seed' },
-    { id: 'fx_4', kind: 'expense', amount: 210, category: 'Transport', merchant: 'Grab', walletId: 'w_maya', date: at(3, 18), source: 'seed' },
-    { id: 'fx_5', kind: 'expense', amount: 890, category: 'Groceries', merchant: 'Puregold', walletId: 'w_gcash', date: at(4, 16), source: 'seed' },
-  ];
-
-  const loans: Loan[] = [
-    {
-      id: 'fx_loan_mark',
-      direction: 'owed',
-      kind: 'personal',
-      person: 'Mark',
-      principal: 500,
-      paid: 0,
-      note: 'Print share',
-      createdAt: new Date(now.getTime() - 9 * DAY).toISOString(),
-      settled: false,
-    },
-  ];
-
-  const nextDue = new Date(now.getTime() + 5 * DAY).toISOString();
-  const subscriptions: Subscription[] = [
-    { id: 'fx_sub_1', name: 'Netflix', amount: 249, cycle: 'monthly', nextDue, walletId: 'w_gcash', active: true },
-    { id: 'fx_sub_2', name: 'YouTube Premium', amount: 159, cycle: 'monthly', nextDue, walletId: 'w_maya', active: true },
-    { id: 'fx_sub_3', name: 'Spotify', amount: 75, cycle: 'monthly', nextDue, walletId: 'w_gcash', active: true },
-  ];
-
-  const bills: Bill[] = [{ id: 'fx_bill_1', name: 'WiFi', amount: 500, dueDay: 18, walletId: 'w_gcash' }];
-  const budgets: Budget[] = [
-    { category: 'Food', limit: 6000 },
-    { category: 'Transport', limit: 2000 },
-    { category: 'Groceries', limit: 3500 },
-    { category: 'Bills', limit: 3000 },
-  ];
-  const goals: Goal[] = [];
-
-  return { wallets, transactions, loans, subscriptions, bills, budgets, goals };
 }

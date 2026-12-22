@@ -7,16 +7,16 @@ import {
   Easing,
   Platform,
   Pressable,
-  StyleSheet,
   Text,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
-import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, Line, Path, RadialGradient, Stop } from 'react-native-svg';
 import type { Mood } from '../ai/fuzzy/moneyHealth';
-import { C, F, themedStyles } from '../theme';
+import { getStageForLevel, type EvolutionStageId, type PetCharmId } from '../analytics/petLevel';
+import { C, F, getThemeMode, themedStyles } from '../theme';
 import type { AvatarId, EggyPetConfig } from '../types';
-import { playPetNoise, playSound } from '../utils/sound';
+import { playPetSound, playSound, type SoundName } from '../utils/sounds';
 
 export type { EggyPetConfig };
 
@@ -26,6 +26,15 @@ export interface EggyPetPreset extends EggyPetConfig {
   label: string;
 }
 
+export const PET_TRAITS: Record<string, { line: string; move: IdleMicroBehavior; voice: SoundName }> = {
+  pup: { line: 'I fetched your receipts!', move: 'wiggle', voice: 'petBoop' },
+  kitty: { line: 'May sukli pa? I’ll guard it.', move: 'stretch', voice: 'petPurr' },
+  bunny: { line: 'One small hop toward your goal.', move: 'hop', voice: 'petPip' },
+  bear: { line: 'I’m saving up for merienda.', move: 'sleepy', voice: 'petPurr' },
+  eggy: { line: 'Sunny side up tayo today.', move: 'dance', voice: 'petTrill' },
+  frog: { line: 'Piso by piso. Ribbit!', move: 'hop', voice: 'petSqueak' },
+  fox: { line: 'I smell a good deal.', move: 'head_tilt', voice: 'petYay' },
+};
 export const PET_PRESETS: readonly EggyPetPreset[] = [
   {
     presetId: 'pup',
@@ -87,6 +96,7 @@ export const PET_PRESETS: readonly EggyPetPreset[] = [
     cheeks: '',
     accent: '#00B86B',
   },
+  {presetId:'fox',label:'Fox',earsLeft:'/ᐠ',earsRight:'ᐟ\\',eyes:'^ ^',mouth:'ᴥ',cheeks:'˶',accent:'#E26731'},
 ] as const;
 
 export const DEFAULT_PET: EggyPetConfig = {
@@ -200,10 +210,16 @@ const boldBoostStyle = (color: string) =>
         fontWeight: '800' as const,
       } as const);
 
+const CHARM_PRIORITY: readonly PetCharmId[] = ['budgetCrown', 'billGlasses', 'goldCoin', 'zenLeaf'];
+
 export interface EggyPetProps {
   mood?: EggyMood | Mood;
   pose?: EggyMood;
   pet?: Partial<EggyPetConfig> | null;
+  stage?: EvolutionStageId;
+  level?: number;
+  charms?: PetCharmId[];
+  inkColor?: string;
   size?: number;
   interactive?: boolean;
   animate?: boolean;
@@ -221,6 +237,10 @@ function EggyPetComponent({
   mood = 'calm',
   pose,
   pet,
+  stage,
+  level,
+  charms,
+  inkColor: inkColorProp,
   size = 156,
   interactive = true,
   animate: animateProp = true,
@@ -263,73 +283,91 @@ function EggyPetComponent({
   const animate = animateProp && appActive && !reduceMotion;
   const cfg = useMemo(() => resolvePetConfig(pet), [pet]);
   const resolvedMood = normalizeMood(pose ?? mood);
+  const resolvedStage: EvolutionStageId | undefined =
+    stage ?? (level !== undefined ? getStageForLevel(level).stage.id : undefined);
   const resolvedTrigger = reactionTrigger ?? reactionKey ?? 0;
   const activeBubble = bubbleText ?? speech ?? null;
 
   const [isJumping, setIsJumping] = useState(false);
   const [isSleepy, setIsSleepy] = useState(false);
+  const [isPurring, setIsPurring] = useState(false);
   const [stageWidth, setStageWidth] = useState(340);
 
-  // ── Body squash & stretch + jump + stretch lift physics ───────────────
-  const breath = useRef(new Animated.Value(0)).current;
-  const jumpY = useRef(new Animated.Value(0)).current;
-  const stretchOffsetY = useRef(new Animated.Value(0)).current;
-  const squashX = useRef(new Animated.Value(1)).current;
-  const squashY = useRef(new Animated.Value(1)).current;
-  const bodyTilt = useRef(new Animated.Value(0)).current;
+  const topCharm = useMemo<PetCharmId | undefined>(() => {
+    if (!charms || charms.length === 0) return undefined;
+    const hasTopCrownOrHalo =
+      resolvedStage === 'keeper' || resolvedStage === 'guardian' || resolvedStage === 'legend';
+    return CHARM_PRIORITY.find(
+      (id) => charms.includes(id) && !(hasTopCrownOrHalo && id === 'budgetCrown'),
+    );
+  }, [charms, resolvedStage]);
+
+  // ── Body squash & stretch + jump + stretch lift + trick spin physics ──
+  const [breath] = useState(() => new Animated.Value(0));
+  const [jumpY] = useState(() => new Animated.Value(0));
+  const [stretchOffsetY] = useState(() => new Animated.Value(0));
+  const [squashX] = useState(() => new Animated.Value(1));
+  const [squashY] = useState(() => new Animated.Value(1));
+  const [bodyTilt] = useState(() => new Animated.Value(0));
+  const [trickSpin] = useState(() => new Animated.Value(0));
+  const [trickScale] = useState(() => new Animated.Value(1));
 
   // ── Decomposed Ears (independent rotation & perk) ─────────────────────
-  const earLRot = useRef(new Animated.Value(0)).current;
-  const earRRot = useRef(new Animated.Value(0)).current;
-  const earLY = useRef(new Animated.Value(0)).current;
-  const earRY = useRef(new Animated.Value(0)).current;
+  const [earLRot] = useState(() => new Animated.Value(0));
+  const [earRRot] = useState(() => new Animated.Value(0));
+  const [earLY] = useState(() => new Animated.Value(0));
+  const [earRY] = useState(() => new Animated.Value(0));
 
   // ── Decomposed Eyes (real glancing in place + crisp blink + alert scale) ─
-  const eyeX = useRef(new Animated.Value(0)).current;
-  const eyeY = useRef(new Animated.Value(0)).current;
-  const eyeScaleY = useRef(new Animated.Value(1)).current;
-  const eyeAlertScale = useRef(new Animated.Value(1)).current;
+  const [eyeX] = useState(() => new Animated.Value(0));
+  const [eyeY] = useState(() => new Animated.Value(0));
+  const [eyeScaleY] = useState(() => new Animated.Value(1));
+  const [eyeAlertScale] = useState(() => new Animated.Value(1));
 
   // ── Decomposed Mouth (talk chatter & bounce) ──────────────────────────
-  const mouthScaleY = useRef(new Animated.Value(1)).current;
-  const mouthY = useRef(new Animated.Value(0)).current;
+  const [mouthScaleY] = useState(() => new Animated.Value(1));
+  const [mouthY] = useState(() => new Animated.Value(0));
 
   // ── Decomposed Cheeks (gentle blush pulse) ────────────────────────────
-  const cheekPulse = useRef(new Animated.Value(0.35)).current;
+  const [cheekPulse] = useState(() => new Animated.Value(0.35));
 
   // ── Cozy Sleepy typographic drifting 'z' particles (pure bold text) ───
-  const z1Progress = useRef(new Animated.Value(0)).current;
-  const z2Progress = useRef(new Animated.Value(0)).current;
+  const [z1Progress] = useState(() => new Animated.Value(0));
+  const [z2Progress] = useState(() => new Animated.Value(0));
 
   // ── Playful ambient sparkles & tap joy burst ──────────────────────────
-  const twinkleA = useRef(new Animated.Value(0)).current;
-  const twinkleB = useRef(new Animated.Value(0)).current;
-  const twinkleC = useRef(new Animated.Value(0)).current;
-  const joyBurst = useRef(new Animated.Value(0)).current;
+  const [twinkleA] = useState(() => new Animated.Value(0));
+  const [twinkleB] = useState(() => new Animated.Value(0));
+  const [twinkleC] = useState(() => new Animated.Value(0));
+  const [joyBurst] = useState(() => new Animated.Value(0));
 
   // ── Autonomous Horizontal Roaming ─────────────────────────────────────
-  const roamX = useRef(new Animated.Value(0)).current;
+  const [roamX] = useState(() => new Animated.Value(0));
   const roamXNumRef = useRef(0);
-  const stepHopY = useRef(new Animated.Value(0)).current;
+  const [stepHopY] = useState(() => new Animated.Value(0));
 
   // ── Speech Bubble Spring ──────────────────────────────────────────────
-  const bubbleAnim = useRef(new Animated.Value(activeBubble ? 1 : 0)).current;
+  const [bubbleAnim] = useState(() => new Animated.Value(activeBubble ? 1 : 0));
 
   // ── Lifecycle & coordination refs (prevents conflicting choreography) ─
   const prevTriggerRef = useRef(resolvedTrigger);
   const mountedRef = useRef(true);
   const isJumpingRef = useRef(false);
   const isSleepyRef = useRef(false);
+  const isPurringRef = useRef(false);
   const isRoamingRef = useRef(false);
   const isChoreoActiveRef = useRef(false);
   const lastBehaviorRef = useRef<IdleMicroBehavior | null>(null);
+  const lastTapRef = useRef(0);
 
   const jumpResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const purrResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeChoreoAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const activeSleepyZAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const activeRoamAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const activeJumpAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const activePurrAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
   const cancelSleepy = useCallback(
     (restorePose = true) => {
@@ -366,11 +404,13 @@ function EggyPetComponent({
     return () => {
       mountedRef.current = false;
       if (jumpResetRef.current) clearTimeout(jumpResetRef.current);
+      if (purrResetRef.current) clearTimeout(purrResetRef.current);
       if (sleepyTimerRef.current) clearTimeout(sleepyTimerRef.current);
       activeChoreoAnimRef.current?.stop();
       activeSleepyZAnimRef.current?.stop();
       activeRoamAnimRef.current?.stop();
       activeJumpAnimRef.current?.stop();
+      activePurrAnimRef.current?.stop();
     };
   }, []);
 
@@ -506,7 +546,7 @@ function EggyPetComponent({
       const delay = 2800 + Math.round(Math.random() * 1800);
       timer = setTimeout(() => {
         if (!mountedRef.current) return;
-        if (!isJumpingRef.current && !isSleepyRef.current && !isChoreoActiveRef.current && !isRoamingRef.current) {
+        if (!isJumpingRef.current && !isSleepyRef.current && !isPurringRef.current && !isChoreoActiveRef.current && !isRoamingRef.current) {
           const restL = resolvedMood === 'alert' ? -10 : 0;
           const restR = resolvedMood === 'alert' ? 10 : 0;
           const restY = resolvedMood === 'alert' ? -4 : 0;
@@ -595,7 +635,7 @@ function EggyPetComponent({
       const delay = 1800 + Math.round(Math.random() * 2000);
       timer = setTimeout(() => {
         if (!mountedRef.current) return;
-        if (!isSleepyRef.current && !isChoreoActiveRef.current && !isRoamingRef.current && !isJumpingRef.current) {
+        if (!isSleepyRef.current && !isPurringRef.current && !isChoreoActiveRef.current && !isRoamingRef.current && !isJumpingRef.current) {
           const [tx, ty] = glanceTargets[Math.floor(Math.random() * glanceTargets.length)];
           activeAnim = Animated.parallel([
             Animated.timing(eyeX, {
@@ -653,7 +693,7 @@ function EggyPetComponent({
       const delay = 2900 + Math.round(Math.random() * 1900);
       timer = setTimeout(() => {
         if (!mountedRef.current) return;
-        if (!isSleepyRef.current && !isJumpingRef.current) {
+        if (!isSleepyRef.current && !isPurringRef.current && !isJumpingRef.current) {
           const doubleBlink = Math.random() < 0.3;
           activeAnim = doubleBlink
             ? Animated.sequence([oneBlink(), Animated.delay(100), oneBlink()])
@@ -1036,13 +1076,15 @@ function EggyPetComponent({
       const delay = 4200 + Math.round(Math.random() * 3600);
       timer = setTimeout(() => {
         if (!mountedRef.current) return;
-        if (!isJumpingRef.current && !isSleepyRef.current && !isChoreoActiveRef.current && !isRoamingRef.current) {
+        if (!isJumpingRef.current && !isSleepyRef.current && !isPurringRef.current && !isChoreoActiveRef.current && !isRoamingRef.current) {
           const pool: IdleMicroBehavior[] =
             resolvedMood === 'calm'
               ? ['head_tilt', 'wiggle', 'stretch', 'dance', 'hop', 'sleepy']
               : resolvedMood === 'happy' || resolvedMood === 'celebrating'
                 ? ['head_tilt', 'wiggle', 'stretch', 'dance', 'hop']
                 : ['head_tilt', 'wiggle', 'stretch'];
+          const signature = PET_TRAITS[cfg.presetId]?.move;
+          if (signature && pool.includes(signature)) pool.push(signature, signature, signature);
           const choices = pool.filter((b) => b !== lastBehaviorRef.current);
           const pick = choices[Math.floor(Math.random() * choices.length)] ?? 'head_tilt';
           lastBehaviorRef.current = pick;
@@ -1079,6 +1121,7 @@ function EggyPetComponent({
     squashX,
     squashY,
     stretchOffsetY,
+    cfg.presetId,
     z1Progress,
     z2Progress,
   ]);
@@ -1254,7 +1297,7 @@ function EggyPetComponent({
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const scootTo = (targetX: number) => {
-      if (isJumpingRef.current || isSleepyRef.current) return;
+      if (isJumpingRef.current || isSleepyRef.current || isPurringRef.current) return;
       const clamped = Math.max(-maxOffset, Math.min(maxOffset, targetX));
       const delta = clamped - roamXNumRef.current;
       const dist = Math.abs(delta);
@@ -1373,12 +1416,12 @@ function EggyPetComponent({
       });
     };
 
-    // Immediate mood-driven positioning
+    let celebrationFrame: number | undefined;
     if (resolvedMood === 'alert') {
       scootTo(-Math.round(maxOffset * 0.45));
     } else if (resolvedMood === 'celebrating') {
       scootTo(0);
-      playJumpReaction(true);
+      celebrationFrame = requestAnimationFrame(() => playJumpReaction(true));
     }
 
     const spots = [-maxOffset, -Math.round(maxOffset * 0.48), 0, Math.round(maxOffset * 0.48), maxOffset];
@@ -1386,7 +1429,7 @@ function EggyPetComponent({
       const delay = 5200 + Math.round(Math.random() * 2800);
       timer = setTimeout(() => {
         if (!mountedRef.current) return;
-        if (!isChoreoActiveRef.current && !isSleepyRef.current && !isJumpingRef.current) {
+        if (!isChoreoActiveRef.current && !isSleepyRef.current && !isPurringRef.current && !isJumpingRef.current) {
           if (resolvedMood === 'alert') {
             const alertSpots = [-Math.round(maxOffset * 0.55), -Math.round(maxOffset * 0.25), 0];
             scootTo(alertSpots[Math.floor(Math.random() * alertSpots.length)]);
@@ -1405,6 +1448,7 @@ function EggyPetComponent({
 
     scheduleRoam();
     return () => {
+      if (celebrationFrame !== undefined) cancelAnimationFrame(celebrationFrame);
       if (timer) clearTimeout(timer);
       activeRoamAnimRef.current?.stop();
       isRoamingRef.current = false;
@@ -1428,56 +1472,234 @@ function EggyPetComponent({
     stepHopY,
   ]);
 
+  // Celebratory 360° trick spin + high hop on double-tap!
+  const playTrickSpinReaction = useCallback(() => {
+    cancelSleepy(false);
+    activeChoreoAnimRef.current?.stop();
+    activePurrAnimRef.current?.stop();
+    activeJumpAnimRef.current?.stop();
+    isChoreoActiveRef.current = false;
+    if (purrResetRef.current) {
+      clearTimeout(purrResetRef.current);
+      purrResetRef.current = null;
+    }
+    if (isPurringRef.current) {
+      isPurringRef.current = false;
+      setIsPurring(false);
+    }
+
+    if (jumpResetRef.current) clearTimeout(jumpResetRef.current);
+    isJumpingRef.current = true;
+    setIsJumping(true);
+    triggerJoyBurst();
+
+    trickSpin.setValue(0);
+    trickScale.setValue(1);
+
+    const restL = resolvedMood === 'alert' ? -10 : 0;
+    const restR = resolvedMood === 'alert' ? 10 : 0;
+    const restY = resolvedMood === 'alert' ? -4 : 0;
+
+    const anim = Animated.parallel([
+      // High elastic hop arc
+      Animated.sequence([
+        Animated.timing(jumpY, { toValue: 5, duration: 55, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE }),
+        Animated.timing(jumpY, { toValue: -38, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE }),
+        Animated.timing(jumpY, { toValue: 3, duration: 205, easing: Easing.in(Easing.quad), useNativeDriver: USE_NATIVE }),
+        Animated.spring(jumpY, { toValue: 0, friction: 5.5, tension: 150, useNativeDriver: USE_NATIVE }),
+      ]),
+      // Crisp celebratory 360° trick spin
+      Animated.timing(trickSpin, {
+        toValue: 1,
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: USE_NATIVE,
+      }),
+      // Elastic scale pop
+      Animated.sequence([
+        Animated.timing(trickScale, { toValue: 1.18, duration: 190, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE }),
+        Animated.timing(trickScale, { toValue: 0.93, duration: 170, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE }),
+        Animated.spring(trickScale, { toValue: 1, friction: 6, tension: 145, useNativeDriver: USE_NATIVE }),
+      ]),
+      // Subtle squash/stretch reset
+      Animated.parallel([
+        Animated.spring(squashX, { toValue: 1, friction: 6, tension: 140, useNativeDriver: USE_NATIVE }),
+        Animated.spring(squashY, { toValue: 1, friction: 6, tension: 140, useNativeDriver: USE_NATIVE }),
+        Animated.spring(bodyTilt, { toValue: 0, friction: 6, tension: 130, useNativeDriver: USE_NATIVE }),
+      ]),
+      // Excited ear flair
+      Animated.sequence([
+        Animated.parallel([
+          Animated.timing(earLY, { toValue: restY - 7, duration: 130, useNativeDriver: USE_NATIVE }),
+          Animated.timing(earRY, { toValue: restY - 7, duration: 130, useNativeDriver: USE_NATIVE }),
+          Animated.timing(earLRot, { toValue: restL - 18, duration: 130, useNativeDriver: USE_NATIVE }),
+          Animated.timing(earRRot, { toValue: restR + 18, duration: 130, useNativeDriver: USE_NATIVE }),
+        ]),
+        Animated.delay(240),
+        Animated.parallel([
+          Animated.spring(earLY, { toValue: restY, friction: 6, tension: 120, useNativeDriver: USE_NATIVE }),
+          Animated.spring(earRY, { toValue: restY, friction: 6, tension: 120, useNativeDriver: USE_NATIVE }),
+          Animated.spring(earLRot, { toValue: restL, friction: 6, tension: 120, useNativeDriver: USE_NATIVE }),
+          Animated.spring(earRRot, { toValue: restR, friction: 6, tension: 120, useNativeDriver: USE_NATIVE }),
+        ]),
+      ]),
+      Animated.sequence([
+        Animated.timing(cheekPulse, { toValue: 1, duration: 150, useNativeDriver: USE_NATIVE }),
+        Animated.timing(cheekPulse, { toValue: 0.4, duration: 540, useNativeDriver: USE_NATIVE }),
+      ]),
+    ]);
+
+    activeJumpAnimRef.current = anim;
+    anim.start(() => {
+      trickSpin.setValue(0);
+    });
+
+    jumpResetRef.current = setTimeout(() => {
+      isJumpingRef.current = false;
+      if (mountedRef.current) setIsJumping(false);
+      jumpResetRef.current = null;
+    }, 880);
+  }, [
+    bodyTilt,
+    cancelSleepy,
+    cheekPulse,
+    earLRot,
+    earLY,
+    earRRot,
+    earRY,
+    jumpY,
+    resolvedMood,
+    squashX,
+    squashY,
+    trickScale,
+    trickSpin,
+    triggerJoyBurst,
+  ]);
+
   const handleTap = useCallback(() => {
     if (!interactive) return;
+    const nowMs = Date.now();
+    if (nowMs - lastTapRef.current <= 320) {
+      lastTapRef.current = 0;
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      }
+      playSound('jump');
+      playTrickSpinReaction();
+      onInteract?.('pet');
+      return;
+    }
+
+    lastTapRef.current = nowMs;
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    playPetNoise(resolvedMood === 'celebrating');
+    playPetSound(resolvedMood === 'celebrating');
     playJumpReaction(false);
     onInteract?.('pet');
     onPress?.();
-  }, [interactive, onInteract, onPress, playJumpReaction, resolvedMood]);
+  }, [interactive, onInteract, onPress, playJumpReaction, playTrickSpinReaction, resolvedMood]);
 
-  // Cozy long-press "pet/rub" — soft squish, blush, purr & hearts
+  // Cozy long-press (~380ms hold) petting purr — blissful ˘ ᴗ ˘ face, blush glow, rhythmic purr wiggle
   const handleLongPress = useCallback(() => {
     if (!interactive) return;
+    lastTapRef.current = 0;
+    cancelSleepy(false);
+    activeChoreoAnimRef.current?.stop();
+    activeJumpAnimRef.current?.stop();
+    activePurrAnimRef.current?.stop();
+    isChoreoActiveRef.current = false;
+
+    if (jumpResetRef.current) {
+      clearTimeout(jumpResetRef.current);
+      jumpResetRef.current = null;
+      isJumpingRef.current = false;
+      setIsJumping(false);
+    }
+    if (purrResetRef.current) clearTimeout(purrResetRef.current);
+
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft).catch(() => {});
     }
-    playSound('purr');
+    playSound('petPurr');
+    isPurringRef.current = true;
+    setIsPurring(true);
     triggerJoyBurst();
-    Animated.parallel([
+
+    const restL = resolvedMood === 'alert' ? -10 : 0;
+    const restR = resolvedMood === 'alert' ? 10 : 0;
+
+    const purrAnim = Animated.parallel([
+      // Soft cozy petting squish pulse
       Animated.sequence([
+        Animated.parallel([
+          Animated.timing(squashY, { toValue: 0.9, duration: 170, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+          Animated.timing(squashX, { toValue: 1.09, duration: 170, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+        ]),
+        Animated.parallel([
+          Animated.timing(squashY, { toValue: 0.94, duration: 180, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+          Animated.timing(squashX, { toValue: 1.05, duration: 180, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+        ]),
         Animated.parallel([
           Animated.timing(squashY, { toValue: 0.9, duration: 180, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
-          Animated.timing(squashX, { toValue: 1.09, duration: 180, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+          Animated.timing(squashX, { toValue: 1.08, duration: 180, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
         ]),
         Animated.parallel([
-          Animated.spring(squashY, { toValue: 1, friction: 7, tension: 85, useNativeDriver: USE_NATIVE }),
-          Animated.spring(squashX, { toValue: 1, friction: 7, tension: 85, useNativeDriver: USE_NATIVE }),
+          Animated.spring(squashY, { toValue: 1, friction: 7, tension: 90, useNativeDriver: USE_NATIVE }),
+          Animated.spring(squashX, { toValue: 1, friction: 7, tension: 90, useNativeDriver: USE_NATIVE }),
         ]),
       ]),
+      // Rhythmic gentle purr wiggle
       Animated.sequence([
-        Animated.timing(cheekPulse, { toValue: 1, duration: 220, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
-        Animated.delay(450),
-        Animated.timing(cheekPulse, { toValue: 0.35, duration: 480, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+        Animated.timing(bodyTilt, { toValue: -3.5, duration: 150, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+        Animated.timing(bodyTilt, { toValue: 3.5, duration: 190, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+        Animated.timing(bodyTilt, { toValue: -2.8, duration: 180, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+        Animated.timing(bodyTilt, { toValue: 2.2, duration: 170, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+        Animated.spring(bodyTilt, { toValue: 0, friction: 7, tension: 100, useNativeDriver: USE_NATIVE }),
       ]),
-    ]).start();
+      // Cozy relaxed ears during petting
+      Animated.sequence([
+        Animated.parallel([
+          Animated.timing(earLRot, { toValue: restL + 6, duration: 190, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE }),
+          Animated.timing(earRRot, { toValue: restR - 6, duration: 190, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE }),
+        ]),
+        Animated.delay(540),
+        Animated.parallel([
+          Animated.spring(earLRot, { toValue: restL, friction: 7, tension: 105, useNativeDriver: USE_NATIVE }),
+          Animated.spring(earRRot, { toValue: restR, friction: 7, tension: 105, useNativeDriver: USE_NATIVE }),
+        ]),
+      ]),
+      // Soft cheek blush glow
+      Animated.sequence([
+        Animated.timing(cheekPulse, { toValue: 1, duration: 200, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+        Animated.delay(660),
+        Animated.timing(cheekPulse, { toValue: 0.35, duration: 360, easing: Easing.inOut(Easing.sin), useNativeDriver: USE_NATIVE }),
+      ]),
+    ]);
+
+    activePurrAnimRef.current = purrAnim;
+    purrAnim.start();
+
+    purrResetRef.current = setTimeout(() => {
+      isPurringRef.current = false;
+      if (mountedRef.current) setIsPurring(false);
+      purrResetRef.current = null;
+    }, 1150);
+
     onInteract?.('pet');
-  }, [cheekPulse, interactive, onInteract, squashX, squashY, triggerJoyBurst]);
+  }, [bodyTilt, cancelSleepy, cheekPulse, earLRot, earRRot, interactive, onInteract, resolvedMood, squashX, squashY, triggerJoyBurst]);
 
   const handleStageLayout = useCallback((e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
     if (w > 120) setStageWidth(w);
   }, []);
 
-  // ── Derived display glyphs (joyful tap/celebration OR cozy sleepy eyes) ─
+  // ── Derived display glyphs (blissful purr, joyful tap/celebration, or cozy sleepy) ─
   const [baseEyeL, baseEyeR] = useMemo(() => parseEyePair(cfg.eyes), [cfg.eyes]);
-  const joyful = isJumping || resolvedMood === 'celebrating';
-  const displayEyeL = joyful ? (baseEyeL === '^' ? 'ᵔ' : '^') : isSleepy ? '˘' : baseEyeL;
-  const displayEyeR = joyful ? (baseEyeR === '^' ? 'ᵔ' : '^') : isSleepy ? '˘' : baseEyeR;
-  const displayMouth = joyful ? (cfg.mouth === '▽' ? 'ω' : '▽') : cfg.mouth;
+  const joyful = !isPurring && (isJumping || resolvedMood === 'celebrating');
+  const displayEyeL = isPurring ? '˘' : joyful ? (baseEyeL === '^' ? 'ᵔ' : '^') : isSleepy ? '˘' : baseEyeL;
+  const displayEyeR = isPurring ? '˘' : joyful ? (baseEyeR === '^' ? 'ᵔ' : '^') : isSleepy ? '˘' : baseEyeR;
+  const displayMouth = isPurring ? 'ᴗ' : joyful ? (cfg.mouth === '▽' ? 'ω' : '▽') : cfg.mouth;
 
   // ── Interpolated transforms ───────────────────────────────────────────
   const breathScaleY = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.032] });
@@ -1485,6 +1707,7 @@ function EggyPetComponent({
   const breathOffsetY = breath.interpolate({ inputRange: [0, 1], outputRange: [0, -1.5] });
 
   const tiltDeg = bodyTilt.interpolate({ inputRange: [-15, 15], outputRange: ['-15deg', '15deg'] });
+  const spinDeg = trickSpin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   const earLDeg = earLRot.interpolate({ inputRange: [-25, 25], outputRange: ['-25deg', '25deg'] });
   const earRDeg = earRRot.interpolate({ inputRange: [-25, 25], outputRange: ['-25deg', '25deg'] });
 
@@ -1566,8 +1789,11 @@ function EggyPetComponent({
   const shadowHeight = Math.max(12, Math.round(size * 0.115));
   const bodyStageHeight = Math.max(76, Math.round(size * 0.62));
 
-  const inkBoost = boldBoostStyle(C.ink);
+  const isDark = getThemeMode() === 'dark';
+  const resolvedInk = inkColorProp ?? C.ink;
+  const inkBoost = boldBoostStyle(resolvedInk);
   const accentBoost = boldBoostStyle(cfg.accent);
+  const purrBlushColor = isDark ? 'rgba(244, 114, 182, 0.24)' : 'rgba(244, 114, 182, 0.2)';
 
   const characterBody = (
     <Animated.View
@@ -1662,8 +1888,8 @@ function EggyPetComponent({
         <Svg width={shadowWidth} height={shadowHeight} viewBox="0 0 120 22">
           <Defs>
             <RadialGradient id="eggyGroundShadow" cx="50%" cy="50%" rx="50%" ry="50%">
-              <Stop offset="0%" stopColor="#0E1111" stopOpacity={0.11} />
-              <Stop offset="55%" stopColor="#0E1111" stopOpacity={0.05} />
+              <Stop offset="0%" stopColor="#0E1111" stopOpacity={isDark ? 0.34 : 0.11} />
+              <Stop offset="55%" stopColor="#0E1111" stopOpacity={isDark ? 0.14 : 0.05} />
               <Stop offset="100%" stopColor="#0E1111" stopOpacity={0} />
             </RadialGradient>
           </Defs>
@@ -1711,7 +1937,7 @@ function EggyPetComponent({
         </View>
       ) : null}
 
-      {/* Squash-and-stretch physics + breathing + jump + stretch lift + tilt rig */}
+      {/* Squash-and-stretch physics + breathing + jump + stretch lift + tilt + trick spin rig */}
       <Animated.View
         style={[
           styles.rigRow,
@@ -1724,11 +1950,116 @@ function EggyPetComponent({
               { scaleY: breathScaleY },
               { scaleX: squashX },
               { scaleY: squashY },
+              { scale: trickScale },
               { rotate: tiltDeg },
+              { rotate: spinDeg },
             ],
           },
         ]}
       >
+        {/* Subtle cozy blush glow during petting purr */}
+        {isPurring ? (
+          <View pointerEvents="none" style={styles.purrGlowRow}>
+            <View style={[styles.purrGlowDot, { backgroundColor: purrBlushColor }]} />
+            <View style={[styles.purrGlowDot, { backgroundColor: purrBlushColor }]} />
+          </View>
+        ) : null}
+
+        {/* Highest-tier unlocked habit charm — minimalist side emblem, never cluttered */}
+        {topCharm ? (
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: -Math.max(4, Math.round(size * 0.06)),
+              right: -Math.max(8, Math.round(size * 0.085)),
+              zIndex: 5,
+            }}
+          >
+            {topCharm === 'budgetCrown' ? (
+              <Svg width={15} height={11} viewBox="0 0 15 11">
+                <Path
+                  d="M1.5 9.5 L3 3.2 L6 6.2 L7.5 1.5 L9 6.2 L12 3.2 L13.5 9.5 Z"
+                  fill="#D4A853"
+                  stroke="#F5D78E"
+                  strokeWidth={0.9}
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            ) : topCharm === 'billGlasses' ? (
+              <Svg width={17} height={9} viewBox="0 0 17 9">
+                <Circle cx="4.5" cy="4.5" r="3.1" fill="none" stroke="#0284C7" strokeWidth={1.4} />
+                <Circle cx="12.5" cy="4.5" r="3.1" fill="none" stroke="#0284C7" strokeWidth={1.4} />
+                <Line x1="7.6" y1="4.5" x2="9.4" y2="4.5" stroke="#0284C7" strokeWidth={1.4} />
+              </Svg>
+            ) : topCharm === 'goldCoin' ? (
+              <Svg width={13} height={13} viewBox="0 0 13 13">
+                <Circle cx="6.5" cy="6.5" r="5.4" fill="#D4A853" stroke="#F5D78E" strokeWidth={1.1} />
+                <Circle cx="5" cy="4.8" r="1.3" fill="#FFF7DF" opacity={0.85} />
+              </Svg>
+            ) : (
+              <Svg width={13} height={12} viewBox="0 0 13 12">
+                <Path
+                  d="M2.2 10.2 C2.8 4.8, 6.8 1.8, 11.4 1.6 C11 6.4, 8 9.6, 2.2 10.2 Z"
+                  fill="#00B86B"
+                />
+                <Path
+                  d="M2.4 10 C5.2 7.4, 7.6 5.2, 9.8 3.2"
+                  stroke="#A7F3D0"
+                  strokeWidth={0.9}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </Svg>
+            )}
+          </View>
+        ) : null}
+        {resolvedStage ? (
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: -Math.max(14, Math.round(size * 0.12)),
+              alignSelf: 'center',
+              zIndex: 4,
+            }}
+          >
+            {resolvedStage === 'sprout' ? (
+              <Svg width={20} height={14} viewBox="0 0 20 14">
+                <Path d="M10 13 C10 8, 6 4, 2 3 C4 7, 7 9, 10 10" fill="#00B86B" />
+                <Path d="M10 13 C10 7, 14 3, 18 2 C16 6, 13 8, 10 10" fill="#34D399" />
+              </Svg>
+            ) : resolvedStage === 'buddy' ? (
+              <Svg width={26} height={10} viewBox="0 0 26 10">
+                <Ellipse cx="7" cy="5" rx="4.5" ry="2.8" fill="#00B86B" opacity={0.9} />
+                <Ellipse cx="19" cy="5" rx="4.5" ry="2.8" fill="#34D399" opacity={0.9} />
+                <Ellipse cx="13" cy="5" rx="2.4" ry="2.4" fill="#059669" />
+              </Svg>
+            ) : resolvedStage === 'keeper' || resolvedStage === 'guardian' ? (
+              <Svg width={24} height={14} viewBox="0 0 24 14">
+                <Path
+                  d="M2 12 L4 4 L9 8 L12 2 L15 8 L20 4 L22 12 Z"
+                  fill={resolvedStage === 'guardian' ? '#0F766E' : '#D4A853'}
+                  stroke={resolvedStage === 'guardian' ? '#14B8A6' : '#F3D078'}
+                  strokeWidth={1}
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            ) : resolvedStage === 'legend' ? (
+              <Svg width={30} height={10} viewBox="0 0 30 10">
+                <Ellipse
+                  cx="15"
+                  cy="5"
+                  rx="12"
+                  ry="3.2"
+                  fill="none"
+                  stroke="#D4A853"
+                  strokeWidth={2}
+                />
+              </Svg>
+            ) : null}
+          </View>
+        ) : null}
         {cfg.customText ? (
           <Text
             numberOfLines={1}
@@ -1739,7 +2070,7 @@ function EggyPetComponent({
               {
                 fontSize: customFontSize,
                 lineHeight: Math.round(customFontSize * 1.25),
-                color: C.ink,
+                color: resolvedInk,
               },
             ]}
           >
@@ -1763,7 +2094,7 @@ function EggyPetComponent({
                   style={[
                     styles.glyphBase,
                     inkBoost,
-                    { fontSize: earSize, lineHeight: Math.round(earSize * 1.22), color: C.ink },
+                    { fontSize: earSize, lineHeight: Math.round(earSize * 1.22), color: resolvedInk },
                   ]}
                 >
                   {cfg.earsLeft}
@@ -1816,7 +2147,7 @@ function EggyPetComponent({
                   style={[
                     styles.glyphBase,
                     inkBoost,
-                    { fontSize: eyeSize, lineHeight: Math.round(eyeSize * 1.22), color: C.ink },
+                    { fontSize: eyeSize, lineHeight: Math.round(eyeSize * 1.22), color: resolvedInk },
                   ]}
                 >
                   {displayEyeL}
@@ -1838,7 +2169,7 @@ function EggyPetComponent({
                   style={[
                     styles.glyphBase,
                     inkBoost,
-                    { fontSize: mouthSize, lineHeight: Math.round(mouthSize * 1.2), color: C.ink },
+                    { fontSize: mouthSize, lineHeight: Math.round(mouthSize * 1.2), color: resolvedInk },
                   ]}
                 >
                   {displayMouth}
@@ -1864,7 +2195,7 @@ function EggyPetComponent({
                   style={[
                     styles.glyphBase,
                     inkBoost,
-                    { fontSize: eyeSize, lineHeight: Math.round(eyeSize * 1.22), color: C.ink },
+                    { fontSize: eyeSize, lineHeight: Math.round(eyeSize * 1.22), color: resolvedInk },
                   ]}
                 >
                   {displayEyeR}
@@ -1912,7 +2243,7 @@ function EggyPetComponent({
                   style={[
                     styles.glyphBase,
                     inkBoost,
-                    { fontSize: earSize, lineHeight: Math.round(earSize * 1.22), color: C.ink },
+                    { fontSize: earSize, lineHeight: Math.round(earSize * 1.22), color: resolvedInk },
                   ]}
                 >
                   {cfg.earsRight}
@@ -1980,7 +2311,7 @@ function EggyPetComponent({
         <Pressable
           onPress={handleTap}
           onLongPress={handleLongPress}
-          delayLongPress={360}
+          delayLongPress={380}
           accessibilityRole="button"
           accessibilityLabel={`Tap Eggy ${formatKaomojiString(cfg)}`}
           style={[
@@ -2277,6 +2608,20 @@ const styles = themedStyles({
   rigRow: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  purrGlowRow: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '68%',
+    top: '48%',
+    zIndex: 0,
+  },
+  purrGlowDot: {
+    width: 14,
+    height: 9,
+    borderRadius: 99,
   },
   partsRow: {
     flexDirection: 'row',

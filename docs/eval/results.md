@@ -1,6 +1,6 @@
 # Pip NLP Evaluation Results
 
-- **Training time (both Naive Bayes models):** 50.64 ms
+- **Training time (both Naive Bayes models):** 64.92 ms
 - **Intent model:** 589 training docs, 120 held-out test docs, vocab = 1725
 - **Category model:** 679 training docs, 129 held-out test docs, vocab = 1158
 

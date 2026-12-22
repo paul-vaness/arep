@@ -1,10 +1,9 @@
 import * as Haptics from 'expo-haptics';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -18,6 +17,7 @@ import {
   type IncomeCategory,
 } from '../types';
 import { peso } from '../utils/format';
+import { playSound } from '../utils/sounds';
 import { BankLogo } from './BankLogo';
 import { Sheet } from './Sheet';
 
@@ -58,7 +58,19 @@ function formatInputNumber(n: number): string {
   return n % 1 === 0 ? String(Math.round(n)) : n.toFixed(2);
 }
 
-export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
+export const QuickLogSheet: React.FC<QuickLogSheetProps> = (props) => {
+  const [walletId, setWalletId] = useState('');
+  return props.visible ? (
+    <TransactionDraft {...props} walletId={walletId} setWalletId={setWalletId} />
+  ) : null;
+};
+
+const TransactionDraft: React.FC<QuickLogSheetProps & {
+  walletId: string;
+  setWalletId: (id: string) => void;
+}> = ({
+  walletId,
+  setWalletId,
   visible,
   onClose,
   initialKind = 'expense',
@@ -70,23 +82,11 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
 
   const [kind, setKind] = useState<'expense' | 'income'>(initialKind);
   const [amountText, setAmountText] = useState('');
-  const [walletId, setWalletId] = useState('');
   const [expenseLabel, setExpenseLabel] = useState<string>(EXPENSE_OPTIONS[0].label);
   const [incomeLabel, setIncomeLabel] = useState<string>(INCOME_OPTIONS[0].label);
   const [note, setNote] = useState('');
 
   const amountInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
-
-  useEffect(() => {
-    if (visible) {
-      setKind(initialKind);
-      setAmountText('');
-      setNote('');
-      setExpenseLabel(EXPENSE_OPTIONS[0].label);
-      setIncomeLabel(INCOME_OPTIONS[0].label);
-      setWalletId((prev) => (wallets.some((w) => w.id === prev) ? prev : wallets[0]?.id ?? ''));
-    }
-  }, [visible, initialKind, wallets]);
 
   const amount = useMemo(() => parseAmountText(amountText), [amountText]);
   const selectedWallet = useMemo(
@@ -115,6 +115,7 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
     if (Platform.OS !== 'web') {
       Haptics.selectionAsync().catch(() => {});
     }
+    playSound('tap');
     const next = Math.round((amount + delta) * 100) / 100;
     setAmountText(formatInputNumber(next));
   };
@@ -147,6 +148,7 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
+    playSound('save');
 
     setAmountText('');
     setNote('');
@@ -159,7 +161,7 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
     <Sheet
       visible={visible}
       onClose={onClose}
-      title="Log entry"
+      title="Add transaction"
       rightAction={
         onOpenChat ? (
           <Pressable
@@ -168,13 +170,12 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
             style={({ pressed }) => [styles.chatLinkBtn, pressed && styles.pressed]}
             accessibilityRole="button"
           >
-            <Text style={styles.chatLinkTxt}>Ask Eggy</Text>
+            <Text style={styles.chatLinkTxt}>Use chat</Text>
           </Pressable>
         ) : undefined
       }
     >
       <View style={styles.body}>
-        {/* 2-Tab Segmented Control (zero icons) */}
         <View style={styles.segmentTrack}>
           {(['expense', 'income'] as const).map((tab) => {
             const active = kind === tab;
@@ -208,6 +209,8 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
               <Text style={[styles.amountPeso, TABULAR, amount > 0 && styles.amountPesoActive]}>₱</Text>
               <TextInput
                 ref={amountInputRef}
+                autoFocus={wallets.length > 0}
+                accessibilityLabel="Amount in pesos"
                 value={amountText}
                 onChangeText={(v) => {
                   const cleaned = v.replace(/[^0-9.]/g, '');
@@ -250,7 +253,7 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
         <Text style={styles.sectionLabel}>Account</Text>
         {wallets.length === 0 ? (
           <View style={styles.emptyWalletBox}>
-            <Text style={styles.emptyWalletTxt}>Add an account in Wallets first to log an entry.</Text>
+            <Text style={styles.emptyWalletTxt}>Add a wallet first.</Text>
           </View>
         ) : (
           <ScrollView

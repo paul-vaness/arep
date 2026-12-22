@@ -50,6 +50,11 @@ export const WalletsScreen: React.FC<Props> = ({
   const updateBill = usePipStore((s) => s.updateBill);
   const deleteBill = usePipStore((s) => s.deleteBill);
   const triggerFeedback = usePipStore((s) => s.triggerFeedback);
+  const darkMode = usePipStore((s) => s.darkMode);
+
+  const primaryBtnBg = darkMode ? '#168053' : C.accent;
+  const invertedPillBg = darkMode ? C.ink : C.obsidian;
+  const invertedPillInk = darkMode ? C.bg : '#FFFFFF';
 
   const [filter, setFilter] = useState<WalletFilter>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -144,7 +149,7 @@ export const WalletsScreen: React.FC<Props> = ({
     }
     const amt = parseFloat(loanAmt.replace(/,/g, ''));
     const person = loanPerson.trim();
-    if (!person || !amt || amt <= 0) {
+    if (!person || !Number.isFinite(amt) || amt <= 0) {
       triggerFeedback({ title: 'Enter name and amount', kind: 'warning' });
       return;
     }
@@ -201,7 +206,7 @@ export const WalletsScreen: React.FC<Props> = ({
     const amt = parseFloat(recAmt.replace(/,/g, ''));
     const name = recName.trim();
     const dNum = Math.min(28, Math.max(1, parseInt(recDay, 10) || 15));
-    if (!name || !amt || amt <= 0 || !recurringOpen) {
+    if (!name || !Number.isFinite(amt) || amt <= 0 || !recurringOpen) {
       triggerFeedback({ title: 'Enter a name and amount', kind: 'warning' });
       return;
     }
@@ -266,7 +271,7 @@ export const WalletsScreen: React.FC<Props> = ({
   };
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: C.bg }]}>
       {/* Wordmark-ONLY Top Bar */}
       <View style={styles.topBar}>
         <ArepLogo size={26} showMark={false} />
@@ -320,20 +325,22 @@ export const WalletsScreen: React.FC<Props> = ({
           }}
           style={({ pressed }) => [
             styles.addPrimaryBtn,
-            wallets.length > 0 && styles.addSecondaryBtn,
-            pressed && (wallets.length > 0 ? styles.addSecondaryBtnPressed : styles.addPrimaryBtnPressed),
+            wallets.length === 0
+              ? { backgroundColor: primaryBtnBg }
+              : { backgroundColor: C.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
+            pressed && styles.pressed,
           ]}
           accessibilityRole="button"
           accessibilityLabel="Add wallet or bank"
         >
           <ArepIcon name="plus" size={16} color={wallets.length > 0 ? C.ink : '#FFFFFF'} />
-          <Text style={[styles.addPrimaryTxt, wallets.length > 0 && styles.addSecondaryTxt]}>
+          <Text style={[styles.addPrimaryTxt, wallets.length > 0 && { color: C.ink }]}>
             Add wallet or bank
           </Text>
         </Pressable>
 
         {/* Clean Type Filter Tabs — Underline Only */}
-        <View style={styles.filterTabs}>
+        <View style={[styles.filterTabs, { borderBottomColor: C.border }]}>
           {([
             ['all', 'All'],
             ['ewallet', 'E-Wallets'],
@@ -348,7 +355,7 @@ export const WalletsScreen: React.FC<Props> = ({
                   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
                   setFilter(id);
                 }}
-                style={[styles.filterTab, on && styles.filterTabOn]}
+                style={[styles.filterTab, on && { borderBottomColor: C.accent }]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
               >
@@ -362,7 +369,7 @@ export const WalletsScreen: React.FC<Props> = ({
         {filteredWallets.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>
-              {wallets.length === 0 ? 'Add your banks & e-wallets' : 'No accounts in this filter'}
+              {wallets.length === 0 ? 'Add a wallet or bank' : 'No accounts in this filter'}
             </Text>
             <Text style={styles.emptySub}>
               {wallets.length === 0
@@ -380,21 +387,25 @@ export const WalletsScreen: React.FC<Props> = ({
             )}
           </View>
         ) : (
-          <View style={styles.walletList}>
-            {filteredWallets.map((w) => (
+          <View style={[styles.groupCard, { backgroundColor: C.surface, borderColor: C.border }]}>
+            {filteredWallets.map((w, idx) => (
               <Pressable
                 key={w.id}
                 onPress={() => {
                   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
                   onOpenEditWallet(w);
                 }}
-                style={({ pressed }) => [styles.walletCard, pressed && styles.walletCardPressed]}
+                style={({ pressed }) => [
+                  styles.walletRow,
+                  idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border },
+                  pressed && styles.walletCardPressed,
+                ]}
                 accessibilityRole="button"
                 accessibilityLabel={`${w.name}, ${WALLET_TYPE_LABELS[w.type] ?? 'Account'}, balance ${peso(w.balance)}`}
                 accessibilityHint="Opens account editor"
               >
-                <BankLogo name={w.name} color={w.color} size={42} rounded={13} />
-                <View style={{ flex: 1 }}>
+                <BankLogo name={w.name} color={w.color} size={40} rounded={12} />
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.walletName} numberOfLines={1}>
                     {w.name}
                   </Text>
@@ -411,33 +422,39 @@ export const WalletsScreen: React.FC<Props> = ({
         {/* Loans & IOUs Section */}
         <View style={styles.section}>
           <View style={styles.secHeader}>
-            <View>
+            <View style={{ flex: 1, paddingRight: 10 }}>
               <Text style={styles.secTitle}>Loans & IOUs</Text>
               <Text style={styles.secSub}>Money you lent, borrowed, or pay in installments</Text>
             </View>
             <Pressable
               onPress={() => openLoanSheet()}
-              style={({ pressed }) => [styles.secAddBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.secAddBtn, { backgroundColor: C.accentTint }, pressed && styles.pressed]}
               hitSlop={6}
               accessibilityRole="button"
               accessibilityLabel="Add loan or IOU"
             >
-              <Text style={styles.secAddTxt}>+ Add</Text>
+              <Text style={[styles.secAddTxt, { color: C.accentDeep }]}>+ Add</Text>
             </Pressable>
           </View>
 
           {activeLoans.length === 0 ? (
-            <View style={styles.compactEmpty}>
-              <Text style={styles.compactEmptyTxt}>Nothing active. Track money you lent or owe.</Text>
+            <View style={[styles.compactEmpty, { borderTopColor: C.border }]}>
+              <Text style={styles.compactEmptyTxt}>No outstanding loans.</Text>
             </View>
           ) : (
-            <View style={styles.groupCard}>
+            <View style={[styles.groupCard, { backgroundColor: C.surface, borderColor: C.border }]}>
               {activeLoans.map((l, idx) => {
                 const rem = Math.max(0, l.principal - l.paid);
                 const step = l.installment ? l.installment.amountEach : rem;
                 return (
-                  <View key={l.id} style={[styles.itemRow, idx > 0 && styles.rowDiv]}>
-                    <View style={{ flex: 1 }}>
+                  <View
+                    key={l.id}
+                    style={[
+                      styles.itemRow,
+                      idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border },
+                    ]}
+                  >
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.itemTitle} numberOfLines={1}>
                         {l.person}
                       </Text>
@@ -460,7 +477,7 @@ export const WalletsScreen: React.FC<Props> = ({
                           style={({ pressed }) => pressed && styles.pressed}
                           accessibilityRole="button"
                         >
-                          <Text style={styles.actionLink}>
+                          <Text style={[styles.actionLink, { color: C.accentDeep }]}>
                             {l.installment ? `Pay ${compactPeso(step)}` : 'Settle'}
                           </Text>
                         </Pressable>
@@ -498,45 +515,52 @@ export const WalletsScreen: React.FC<Props> = ({
         {/* Bills & Subscriptions Section */}
         <View style={styles.section}>
           <View style={styles.secHeader}>
-            <View>
+            <View style={{ flex: 1, paddingRight: 10 }}>
               <Text style={styles.secTitle}>Bills & Subscriptions</Text>
               <Text style={styles.secSub}>Recurring bills and plans</Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Pressable
                 onPress={() => openRecurringSheet('bill')}
-                style={({ pressed }) => [styles.secAddBtn, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.secAddBtn, { backgroundColor: C.accentTint }, pressed && styles.pressed]}
                 hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel="Add bill"
               >
-                <Text style={styles.secAddTxt}>+ Bill</Text>
+                <Text style={[styles.secAddTxt, { color: C.accentDeep }]}>+ Bill</Text>
               </Pressable>
               <Pressable
                 onPress={() => openRecurringSheet('sub')}
-                style={({ pressed }) => [styles.secAddBtn, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.secAddBtn, { backgroundColor: C.accentTint }, pressed && styles.pressed]}
                 hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel="Add subscription"
               >
-                <Text style={styles.secAddTxt}>+ Sub</Text>
+                <Text style={[styles.secAddTxt, { color: C.accentDeep }]}>+ Sub</Text>
               </Pressable>
             </View>
           </View>
 
           {subscriptions.length === 0 && bills.length === 0 ? (
-            <View style={styles.compactEmpty}>
+            <View style={[styles.compactEmpty, { borderTopColor: C.border }]}>
               <Text style={styles.compactEmptyTxt}>No bills or subscriptions yet.</Text>
             </View>
           ) : (
-            <View style={styles.groupCard}>
+            <View style={[styles.groupCard, { backgroundColor: C.surface, borderColor: C.border }]}>
               {subscriptions.map((s, idx) => (
-                <View key={s.id} style={[styles.itemRow, idx > 0 && styles.rowDiv, !s.active && { opacity: 0.48 }]}>
-                  <View style={{ flex: 1 }}>
+                <View
+                  key={s.id}
+                  style={[
+                    styles.itemRow,
+                    idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border },
+                    !s.active && { opacity: 0.48 },
+                  ]}
+                >
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.itemTitle} numberOfLines={1}>
                       {s.name}
                     </Text>
-                    <Text style={[styles.itemSub, TABULAR]}>
+                    <Text style={[styles.itemSub, TABULAR]} numberOfLines={1}>
                       {peso(s.amount)}/{s.cycle} · {s.active ? dueLabel(s.nextDue, now) : 'Paused'}
                     </Text>
                   </View>
@@ -558,7 +582,7 @@ export const WalletsScreen: React.FC<Props> = ({
                           accessibilityRole="button"
                           accessibilityLabel={`Pay ${s.name}`}
                         >
-                          <Text style={styles.actionLink}>Pay</Text>
+                          <Text style={[styles.actionLink, { color: C.accentDeep }]}>Pay</Text>
                         </Pressable>
                       )}
                       <Pressable
@@ -609,12 +633,18 @@ export const WalletsScreen: React.FC<Props> = ({
                 const due = nextBillDue(b, now);
                 const showDiv = idx > 0 || subscriptions.length > 0;
                 return (
-                  <View key={b.id} style={[styles.itemRow, showDiv && styles.rowDiv]}>
-                    <View style={{ flex: 1 }}>
+                  <View
+                    key={b.id}
+                    style={[
+                      styles.itemRow,
+                      showDiv && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border },
+                    ]}
+                  >
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.itemTitle} numberOfLines={1}>
                         {b.name}
                       </Text>
-                      <Text style={[styles.itemSub, TABULAR]}>
+                      <Text style={[styles.itemSub, TABULAR]} numberOfLines={1}>
                         {peso(b.amount)} · {dueLabel(due.toISOString(), now)}
                       </Text>
                     </View>
@@ -634,7 +664,7 @@ export const WalletsScreen: React.FC<Props> = ({
                         accessibilityRole="button"
                         accessibilityLabel={`Mark ${b.name} as paid`}
                       >
-                        <Text style={styles.actionLink}>Pay</Text>
+                        <Text style={[styles.actionLink, { color: C.accentDeep }]}>Pay</Text>
                       </Pressable>
                       <View style={styles.inlineActions}>
                         <Pressable
@@ -688,11 +718,11 @@ export const WalletsScreen: React.FC<Props> = ({
               <Pressable
                 key={k}
                 onPress={() => setLoanDir(k)}
-                style={[styles.segBtn, on && styles.segBtnOn]}
+                style={[styles.segBtn, on && { backgroundColor: invertedPillBg }]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
               >
-                <Text style={[styles.segTxt, on && styles.segTxtOn]}>{lbl}</Text>
+                <Text style={[styles.segTxt, on && { color: invertedPillInk }]}>{lbl}</Text>
               </Pressable>
             );
           })}
@@ -736,7 +766,11 @@ export const WalletsScreen: React.FC<Props> = ({
 
         <Pressable
           onPress={handleCreateLoan}
-          style={({ pressed }) => [styles.primarySheetBtn, pressed && styles.primarySheetBtnPressed]}
+          style={({ pressed }) => [
+            styles.primarySheetBtn,
+            { backgroundColor: primaryBtnBg },
+            pressed && styles.pressed,
+          ]}
           accessibilityRole="button"
         >
           <Text style={styles.primarySheetBtnTxt}>{editingLoanId ? 'Update loan' : 'Save loan'}</Text>
@@ -797,7 +831,11 @@ export const WalletsScreen: React.FC<Props> = ({
 
         <Pressable
           onPress={handleCreateRecurring}
-          style={({ pressed }) => [styles.primarySheetBtn, pressed && styles.primarySheetBtnPressed]}
+          style={({ pressed }) => [
+            styles.primarySheetBtn,
+            { backgroundColor: primaryBtnBg },
+            pressed && styles.pressed,
+          ]}
           accessibilityRole="button"
         >
           <Text style={styles.primarySheetBtnTxt}>
@@ -856,9 +894,9 @@ const styles = themedStyles({
 
   filterTabs: {
     flexDirection: 'row',
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: C.border,
-    gap: 22,
+    gap: 20,
     marginBottom: 14,
   },
   filterTab: {
@@ -871,30 +909,25 @@ const styles = themedStyles({
   filterTabTxt: { fontFamily: F.medium, fontSize: 13.5, color: C.ink3 },
   filterTabTxtOn: { fontFamily: F.bold, color: C.ink },
 
-  walletList: { gap: 10 },
-  walletCard: {
+  walletRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.border,
-    borderRadius: 18,
-    padding: 15,
+    gap: 13,
+    paddingVertical: 14,
   },
-  walletName: { fontFamily: F.semi, fontSize: 15.5, lineHeight: 20, color: C.ink, flexShrink: 1 },
-  walletType: { fontFamily: F.regular, fontSize: 12.5, color: C.ink2, marginTop: 2 },
+  walletName: { fontFamily: F.semi, fontSize: 15, lineHeight: 20, color: C.ink, flexShrink: 1 },
+  walletType: { fontFamily: F.regular, fontSize: 12.5, color: C.ink2, marginTop: 1 },
   walletCardPressed: { opacity: 0.68 },
   walletRight: { alignItems: 'flex-end' },
-  walletBal: { fontFamily: F.bold, fontSize: 16.5, lineHeight: 21, color: C.ink },
+  walletBal: { fontFamily: F.bold, fontSize: 16, lineHeight: 21, color: C.ink },
   pressed: { opacity: 0.55 },
 
   emptyCard: {
     backgroundColor: C.surface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
-    borderRadius: 20,
-    padding: 20,
+    borderRadius: 16,
+    padding: 18,
   },
   emptyTitle: { fontFamily: F.semi, fontSize: 15.5, color: C.ink },
   emptySub: { fontFamily: F.regular, fontSize: 13.5, lineHeight: 19.5, color: C.ink2, marginTop: 4 },
@@ -927,20 +960,18 @@ const styles = themedStyles({
   secAddTxt: { fontFamily: F.semi, fontSize: 12.5, color: C.accentDeep },
 
   compactEmpty: {
-    borderWidth: 1,
-    borderColor: C.border,
-    borderRadius: 16,
-    paddingVertical: 18,
-    paddingHorizontal: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 14,
+    paddingHorizontal: 2,
   },
   compactEmptyTxt: { fontFamily: F.regular, fontSize: 13.5, color: C.ink3 },
 
   groupCard: {
     backgroundColor: C.surface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
-    borderRadius: 18,
-    paddingHorizontal: 16,
+    borderRadius: 16,
+    paddingHorizontal: 15,
   },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   rowDiv: { borderTopWidth: 1, borderTopColor: C.border },

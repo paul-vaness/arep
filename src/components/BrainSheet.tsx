@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import type { MoneyHealth } from '../ai/fuzzy/moneyHealth';
 import { brain } from '../ai/nlp';
@@ -17,7 +17,7 @@ interface Props {
   habits: HabitSummary;
   onClose: () => void;
   onToast: (m: string) => void;
-  onPreviewWrapped?: () => void;
+
 }
 
 const TONES: { id: Personality; label: string; desc: string }[] = [
@@ -26,7 +26,7 @@ const TONES: { id: Personality; label: string; desc: string }[] = [
   { id: 'roast', label: 'Candid', desc: 'Honest nudges' },
 ];
 
-export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, onToast, onPreviewWrapped }) => {
+export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, onToast }) => {
   const personality = usePipStore((s) => s.personality);
   const setPersonality = usePipStore((s) => s.setPersonality);
   const corrections = usePipStore((s) => s.corrections);
@@ -37,7 +37,7 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
   const stats = brain.stats();
   const activeRules = health.firings.filter((f) => f.strength > 0).sort((a, b) => b.strength - a.strength);
   const statusWord = healthStatusLabel(health.crisp);
-  const year = new Date().getFullYear();
+
 
   // SVG path for technical Mamdani output curve
   const W = 280;
@@ -60,16 +60,16 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
   const scoreColor = health.crisp >= 62 ? C.accent : health.crisp >= 42 ? C.warn : C.danger;
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Health & Insights" subtitle="How your spending looks right now" full>
-      {/* 1. Plain-language Money Pulse */}
+    <Sheet visible={visible} onClose={onClose} title="Health & Insights" subtitle="A simple view of your spending" full>
+      {/* 1. Plain-language Money Health Summary */}
       <View style={styles.firstSection}>
-        <Text style={styles.kicker}>MONEY PULSE</Text>
+        <Text style={styles.kicker}>MONEY HEALTH</Text>
         <View style={styles.scoreLine}>
           <Text style={[styles.scoreNum, TABULAR]}>{Math.round(health.crisp)}</Text>
           <Text style={styles.scoreDenom}>/ 100</Text>
           <Text style={[styles.scoreStatus, { color: scoreColor }]}>· {statusWord}</Text>
         </View>
-        <Text style={styles.body}>{health.advice}</Text>
+        <Text style={styles.leadBody}>{health.advice}</Text>
 
         <View style={styles.metricList}>
           <View style={styles.kvRow}>
@@ -89,13 +89,13 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
 
       {/* 2. Patterns & Habits */}
       <View style={styles.section}>
-        <Text style={styles.kicker}>PATTERNS</Text>
-        <View style={{ marginTop: 8 }}>
+        <Text style={styles.kicker}>SPENDING PATTERNS</Text>
+        <View style={{ marginTop: 10 }}>
           <View style={styles.kvRow}>
             <Text style={styles.kvLbl}>Heaviest day</Text>
             <Text style={[styles.kvVal, TABULAR]}>
               {habits.topWeekday.avg > 0
-                ? `${habits.topWeekday.day}s · ${peso(habits.topWeekday.avg)}/day (${habits.topWeekday.ratio}×)`
+                ? `${habits.topWeekday.day}s · ${peso(habits.topWeekday.avg)}/day`
                 : 'Not enough data yet'}
             </Text>
           </View>
@@ -124,76 +124,66 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
         {habits.anomalies.length > 0 && (
           <View style={styles.subBlock}>
             <Text style={styles.kicker}>UNUSUAL ENTRIES</Text>
-            {habits.anomalies.map((a, i) => (
-              <View key={a.tx.id} style={[styles.kvRow, i > 0 && styles.hairlineTop]}>
-                <Text style={styles.kvLbl} numberOfLines={1}>
-                  {a.tx.merchant || a.tx.category}
-                </Text>
-                <Text style={[styles.kvVal, TABULAR, { color: C.warn }]}>
-                  {peso(a.tx.amount)} (avg {peso(a.catMean)})
-                </Text>
-              </View>
-            ))}
+            <View style={{ marginTop: 8 }}>
+              {habits.anomalies.map((a, i) => (
+                <View key={a.tx.id} style={[styles.kvRow, i > 0 && styles.hairlineTop]}>
+                  <Text style={styles.kvLbl} numberOfLines={1}>
+                    {a.tx.merchant || a.tx.category}
+                  </Text>
+                  <Text style={[styles.kvVal, TABULAR, { color: C.warn }]}>
+                    {peso(a.tx.amount)} (avg {peso(a.catMean)})
+                  </Text>
+                </View>
+              ))}
+            </View>
           </View>
         )}
 
         {habits.recurringCandidates.length > 0 && (
           <View style={styles.subBlock}>
             <Text style={styles.kicker}>POSSIBLE SUBSCRIPTIONS</Text>
-            {habits.recurringCandidates.map((r, i) => (
-              <View key={r.merchant} style={[styles.recRow, i > 0 && styles.hairlineTop]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.bold}>{r.merchant}</Text>
-                  <Text style={styles.meta}>
-                    About {peso(r.avgAmount)} every {r.avgGapDays} days
-                  </Text>
+            <View style={{ marginTop: 8 }}>
+              {habits.recurringCandidates.map((r, i) => (
+                <View key={r.merchant} style={[styles.recRow, i > 0 && styles.hairlineTop]}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.recName}>{r.merchant}</Text>
+                    <Text style={styles.meta}>
+                      About {peso(r.avgAmount)} every {r.avgGapDays} days
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      if (wallets.length === 0) {
+                        onToast('Add a wallet first to track subscriptions.');
+                        return;
+                      }
+                      addSubscription({
+                        name: r.merchant,
+                        amount: r.avgAmount,
+                        cycle: 'monthly',
+                        nextDue: addCycle(new Date().toISOString(), 'monthly'),
+                        walletId: wallets[0].id,
+                        active: true,
+                      });
+                      onToast(`Tracking ${r.merchant}`);
+                    }}
+                    style={({ pressed }) => [styles.outlineBtn, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Track ${r.merchant} as subscription`}
+                  >
+                    <Text style={styles.outlineBtnTxt}>Track</Text>
+                  </Pressable>
                 </View>
-                <Pressable
-                  onPress={() => {
-                    if (wallets.length === 0) {
-                      onToast('Add a wallet first to track subscriptions.');
-                      return;
-                    }
-                    addSubscription({
-                      name: r.merchant,
-                      amount: r.avgAmount,
-                      cycle: 'monthly',
-                      nextDue: addCycle(new Date().toISOString(), 'monthly'),
-                      walletId: wallets[0].id,
-                      active: true,
-                    });
-                    onToast(`Tracking ${r.merchant}`);
-                  }}
-                  style={({ pressed }) => [styles.outlineBtn, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Track ${r.merchant} as subscription`}
-                >
-                  <Text style={styles.outlineBtnTxt}>Track</Text>
-                </Pressable>
-              </View>
-            ))}
+              ))}
+            </View>
           </View>
         )}
       </View>
 
-      {/* 3. Personalization, Tone & Settings */}
+      {/* 3. Companion Tone */}
       <View style={styles.section}>
-        <Text style={styles.kicker}>PERSONALIZATION</Text>
-        <Text style={styles.body}>
-          Eggy remembers <Text style={styles.bold}>{corrections.length}</Text> category{' '}
-          {corrections.length === 1 ? 'correction' : 'corrections'} from your edits.
-        </Text>
-        {corrections.length > 0 && (
-          <View style={{ marginTop: 6, gap: 3 }}>
-            {corrections.slice(-4).reverse().map((c, idx) => (
-              <Text key={`${c.at}_${idx}`} style={styles.meta}>
-                "{c.text}" → {c.category}
-              </Text>
-            ))}
-          </View>
-        )}
-
-        <Text style={[styles.kicker, { marginTop: 18 }]}>COMPANION TONE</Text>
+        <Text style={styles.kicker}>COMPANION TONE</Text>
+        <Text style={styles.body}>Choose how Eggy talks to you about your spending.</Text>
         <View style={styles.toneTabs}>
           {TONES.map((t) => {
             const on = personality === t.id;
@@ -214,29 +204,9 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
             );
           })}
         </View>
-
-        {/* Year in Review preview link */}
-        {onPreviewWrapped && (
-          <View style={styles.settingsList}>
-            <Pressable
-              onPress={() => {
-                onClose();
-                onPreviewWrapped();
-              }}
-              style={({ pressed }) => [styles.settingRow, styles.hairlineTop, pressed && styles.pressed]}
-              accessibilityRole="button"
-            >
-              <Text style={styles.settingTxt}>
-                Preview {year} Year in Review{' '}
-                <Text style={styles.settingMuted}>(auto-appears Dec 31 – Jan 1)</Text>
-              </Text>
-              <ArepIcon name="chevronRight" size={16} color={C.ink3} />
-            </Pressable>
-          </View>
-        )}
       </View>
 
-      {/* 4. Quiet Technical AI Inspector Toggle */}
+      {/* 4. Expandable Technical Details (collapsed by default) */}
       <View style={styles.section}>
         <Pressable
           onPress={() => setShowTech((v) => !v)}
@@ -244,18 +214,18 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
           accessibilityRole="button"
           accessibilityState={{ expanded: showTech }}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <ArepIcon name="cpu" size={15} color={C.ink2} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <ArepIcon name="cpu" size={16} color={C.ink2} />
             <Text style={styles.techHeaderTxt}>
-              {showTech ? 'Hide scoring details' : 'Show how scoring works'}
+              {showTech ? 'Hide technical details' : 'Show technical details'}
             </Text>
           </View>
-          <ArepIcon name={showTech ? 'chevronUp' : 'chevronDown'} size={15} color={C.ink2} />
+          <ArepIcon name={showTech ? 'chevronUp' : 'chevronDown'} size={16} color={C.ink2} />
         </Pressable>
 
         {showTech && (
           <View style={styles.techBody}>
-            <Text style={styles.kicker}>SUPPORTING ENGINE · MAMDANI FUZZY LOGIC</Text>
+            <Text style={styles.kicker}>FUZZY LOGIC SCORING</Text>
             <View style={{ marginTop: 8 }}>
               {([
                 ['pace', 'Pace', `${Math.round(health.inputs.pace)}%`],
@@ -268,7 +238,7 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
                   .join(' · ');
                 return (
                   <View key={key} style={[styles.kvRow, i > 0 && styles.hairlineTop]}>
-                    <Text style={styles.meta}>
+                    <Text style={styles.kvLbl}>
                       {label} ({val})
                     </Text>
                     <Text style={[styles.meta, { color: C.accent, fontFamily: F.semi }]}>{degs}</Text>
@@ -277,8 +247,8 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
               })}
             </View>
 
-            <Text style={[styles.kicker, { marginTop: 14 }]}>AGGREGATED OUTPUT & CENTROID</Text>
-            <View style={{ alignItems: 'center', marginTop: 8 }}>
+            <Text style={[styles.kicker, { marginTop: 20 }]}>OUTPUT CURVE & CENTROID</Text>
+            <View style={{ alignItems: 'center', marginTop: 10 }}>
               <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
                 <Rect
                   x={padL}
@@ -299,22 +269,22 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
                   strokeWidth="1.75"
                   strokeDasharray="4,3"
                 />
-                <SvgText x={padL} y={H - 4} fontSize="10" fill={C.ink3}>
+                <SvgText x={padL} y={H - 4} fontSize="11" fill={C.ink2}>
                   0
                 </SvgText>
-                <SvgText x={W / 2 - 6} y={H - 4} fontSize="10" fill={C.ink3}>
+                <SvgText x={W / 2 - 6} y={H - 4} fontSize="11" fill={C.ink2}>
                   50
                 </SvgText>
-                <SvgText x={W - 28} y={H - 4} fontSize="10" fill={C.ink3}>
+                <SvgText x={W - 28} y={H - 4} fontSize="11" fill={C.ink2}>
                   100
                 </SvgText>
               </Svg>
             </View>
 
-            <Text style={[styles.kicker, { marginTop: 14 }]}>
+            <Text style={[styles.kicker, { marginTop: 20 }]}>
               FIRED RULES ({activeRules.length} OF {health.firings.length})
             </Text>
-            <View style={{ marginTop: 6 }}>
+            <View style={{ marginTop: 8 }}>
               {activeRules.slice(0, 5).map((f, i) => (
                 <View key={f.rule.id} style={[styles.ruleRow, i > 0 && styles.hairlineTop]}>
                   <Text style={styles.ruleTxt}>
@@ -325,7 +295,7 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
               ))}
             </View>
 
-            <Text style={[styles.kicker, { marginTop: 16 }]}>PRIMARY ENGINE · MULTINOMIAL NAIVE BAYES NLP</Text>
+            <Text style={[styles.kicker, { marginTop: 20 }]}>NAIVE BAYES NLP & LEARNED EDITS</Text>
             <View style={styles.statStrip}>
               <View style={styles.statCol}>
                 <Text style={[styles.statN, TABULAR]}>{stats.intentVocab}</Text>
@@ -339,9 +309,20 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
               <View style={styles.vDivider} />
               <View style={styles.statCol}>
                 <Text style={[styles.statN, TABULAR]}>{corrections.length}</Text>
-                <Text style={styles.statL}>Online edits</Text>
+                <Text style={styles.statL}>Learned edits</Text>
               </View>
             </View>
+
+            {corrections.length > 0 && (
+              <View style={{ marginTop: 14, gap: 6 }}>
+                <Text style={styles.meta}>Recent category corrections:</Text>
+                {corrections.slice(-4).reverse().map((c, idx) => (
+                  <Text key={`${c.at}_${idx}`} style={styles.ruleTxt}>
+                    “{c.text}” → {c.category}
+                  </Text>
+                ))}
+              </View>
+            )}
           </View>
         )}
       </View>
@@ -351,93 +332,81 @@ export const BrainSheet: React.FC<Props> = ({ visible, health, habits, onClose, 
 
 const styles = themedStyles({
   pressed: { opacity: 0.6 },
-  firstSection: { paddingBottom: 16 },
+  firstSection: { paddingBottom: 20 },
   section: {
-    paddingVertical: 16,
+    paddingVertical: 20,
     borderTopWidth: 1,
     borderTopColor: C.border,
   },
   hairlineTop: { borderTopWidth: 1, borderTopColor: C.border },
-  kicker: { fontFamily: F.semi, fontSize: 10.5, color: C.ink3, letterSpacing: 0.8 },
-  scoreLine: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 6 },
-  scoreNum: { fontFamily: F.bold, fontSize: 32, color: C.ink, letterSpacing: -0.8 },
-  scoreDenom: { fontFamily: F.medium, fontSize: 15, color: C.ink3 },
-  scoreStatus: { fontFamily: F.semi, fontSize: 15 },
-  body: { fontFamily: F.regular, fontSize: 13.5, color: C.ink2, marginTop: 6, lineHeight: 20 },
-  metricList: { marginTop: 12, borderTopWidth: 1, borderTopColor: C.border },
+  kicker: { fontFamily: F.bold, fontSize: 12, color: C.ink2, letterSpacing: 0.7 },
+  scoreLine: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 10 },
+  scoreNum: { fontFamily: F.bold, fontSize: 38, color: C.ink, letterSpacing: -1 },
+  scoreDenom: { fontFamily: F.medium, fontSize: 16, color: C.ink2 },
+  scoreStatus: { fontFamily: F.bold, fontSize: 16 },
+  leadBody: { fontFamily: F.regular, fontSize: 15, color: C.ink, marginTop: 10, lineHeight: 22 },
+  body: { fontFamily: F.regular, fontSize: 14.5, color: C.ink2, marginTop: 8, lineHeight: 21 },
+  metricList: { marginTop: 16, borderTopWidth: 1, borderTopColor: C.border },
   kvRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
-    paddingVertical: 9,
+    gap: 12,
+    paddingVertical: 12,
   },
-  kvLbl: { fontFamily: F.medium, fontSize: 13, color: C.ink2 },
-  kvVal: { fontFamily: F.semi, fontSize: 13, color: C.ink, textAlign: 'right', flexShrink: 1 },
-  bold: { fontFamily: F.semi, color: C.ink },
-  meta: { fontFamily: F.regular, fontSize: 12, color: C.ink2 },
-  subBlock: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.border },
-  recRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
+  kvLbl: { fontFamily: F.medium, fontSize: 14.5, lineHeight: 20, color: C.ink2 },
+  kvVal: { fontFamily: F.semi, fontSize: 14.5, lineHeight: 20, color: C.ink, textAlign: 'right', flexShrink: 1 },
+  recName: { fontFamily: F.semi, fontSize: 15, lineHeight: 20, color: C.ink },
+  meta: { fontFamily: F.regular, fontSize: 13.5, lineHeight: 19, color: C.ink2 },
+  subBlock: { marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: C.border },
+  recRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   outlineBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: C.ink,
   },
-  outlineBtnTxt: { fontFamily: F.semi, fontSize: 12, color: C.ink },
+  outlineBtnTxt: { fontFamily: F.semi, fontSize: 13, color: C.ink },
   toneTabs: {
     flexDirection: 'row',
-    marginTop: 8,
+    marginTop: 12,
     borderBottomWidth: 1,
     borderBottomColor: C.border,
   },
   toneTab: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 12,
     alignItems: 'center',
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
     marginBottom: -1,
   },
   toneTabOn: { borderBottomColor: C.accent },
-  toneLbl: { fontFamily: F.semi, fontSize: 13.5, color: C.ink2 },
+  toneLbl: { fontFamily: F.semi, fontSize: 14.5, color: C.ink2 },
   toneLblOn: { color: C.ink },
-  toneDesc: { fontFamily: F.regular, fontSize: 11, color: C.ink3, marginTop: 1 },
+  toneDesc: { fontFamily: F.regular, fontSize: 12.5, color: C.ink2, marginTop: 2 },
   toneDescOn: { color: C.accentDeep, fontFamily: F.medium },
-  settingsList: { marginTop: 16 },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    paddingVertical: 13,
-  },
-  settingTxt: { flex: 1, fontFamily: F.medium, fontSize: 13.5, color: C.ink, lineHeight: 19 },
-  settingMuted: { fontFamily: F.regular, fontSize: 12.5, color: C.ink3 },
-  actionRow: { flexDirection: 'row', alignItems: 'center' },
-  actionHalf: { flex: 1, paddingVertical: 13, alignItems: 'center' },
-  actionTxt: { fontFamily: F.semi, fontSize: 13, color: C.ink },
   vDivider: { width: 1, alignSelf: 'stretch', backgroundColor: C.border },
   techHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 2,
+    paddingVertical: 4,
   },
-  techHeaderTxt: { fontFamily: F.semi, fontSize: 13.5, color: C.ink2 },
-  techBody: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: C.border },
-  ruleRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, paddingVertical: 8 },
-  ruleTxt: { flex: 1, fontFamily: F.regular, fontSize: 12, color: C.ink },
-  ruleStr: { fontFamily: F.semi, fontSize: 12, color: C.accent },
+  techHeaderTxt: { fontFamily: F.semi, fontSize: 15, color: C.ink },
+  techBody: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: C.border },
+  ruleRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 10 },
+  ruleTxt: { flex: 1, fontFamily: F.regular, fontSize: 13.5, lineHeight: 20, color: C.ink },
+  ruleStr: { fontFamily: F.semi, fontSize: 13.5, lineHeight: 20, color: C.accent },
   statStrip: {
     flexDirection: 'row',
-    marginTop: 10,
+    marginTop: 12,
     borderTopWidth: 1,
     borderBottomWidth: 1,
     borderColor: C.border,
   },
-  statCol: { flex: 1, paddingVertical: 12, alignItems: 'center' },
-  statN: { fontFamily: F.bold, fontSize: 18, color: C.ink },
-  statL: { fontFamily: F.medium, fontSize: 11, color: C.ink2, marginTop: 2 },
+  statCol: { flex: 1, paddingVertical: 14, alignItems: 'center' },
+  statN: { fontFamily: F.bold, fontSize: 19, color: C.ink },
+  statL: { fontFamily: F.medium, fontSize: 12.5, color: C.ink2, marginTop: 4 },
 });

@@ -18,8 +18,8 @@ import { INTENT_TRAIN, type IntentLabel } from './data/intents';
 import { extractEntities, matchWalletInList, type Entities, type WalletRef } from './entities';
 import { NaiveBayes, type ScoredLabel, type TokenWeight } from './naiveBayes';
 import { normalize, parseAmount } from './normalize';
-import { answerQuestion, type QAAnswer, type QAContext, type RecallCardData } from './qa';
-import { parseSms, SMS_SAMPLES, type SmsResult } from './sms';
+import { answerQuestion, type QAAnswer, type QAContext } from './qa';
+import { parseSms, type SmsResult } from './sms';
 import { featurize, featurizeIntent, tokenize } from './tokenize';
 
 export type Intent = IntentLabel | 'unknown';
@@ -332,5 +332,5 @@ export { normalize, parseAmount, peso, titleCase } from './normalize';
 export { tokenize, withBigrams, featurize, featurizeIntent } from './tokenize';
 export { NaiveBayes } from './naiveBayes';
 export { extractEntities, matchWalletInList, type Entities, type Period, type WalletRef } from './entities';
-export { parseSms, SMS_SAMPLES, type SmsResult } from './sms';
+export { parseSms, type SmsResult } from './sms';
 export { answerQuestion, type QAAnswer, type QAContext, type RecallCardData } from './qa';

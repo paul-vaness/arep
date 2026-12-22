@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -20,7 +20,7 @@ import { usePipStore } from '../store/usePipStore';
 import { C, F, themedStyles } from '../theme';
 import type { EggyPetConfig } from '../types';
 import { ArepIcon } from './ArepIcons';
-import { DEFAULT_PET, EggyPet, PET_PRESETS, formatKaomojiString, resolvePetConfig } from './EggyPet';
+import { DEFAULT_PET, EggyPet, PET_PRESETS, PET_TRAITS, formatKaomojiString, resolvePetConfig } from './EggyPet';
 
 export interface EggyCustomizerSheetProps {
   visible: boolean;
@@ -81,15 +81,19 @@ export function EggyCustomizerSheet({ visible, onClose }: EggyCustomizerSheetPro
   const [bubbleIdx, setBubbleIdx] = useState(0);
 
   const heightRef = useRef(height);
-  heightRef.current = height;
-  const savedPetRef = useRef(savedPet);
-  savedPetRef.current = savedPet;
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  const drag = useRef({ startY: 0 }).current;
 
-  const backdropOp = useRef(new Animated.Value(visible ? 1 : 0)).current;
-  const translateY = useRef(new Animated.Value(visible ? 0 : height)).current;
+  const savedPetRef = useRef(savedPet);
+
+
+  useEffect(() => {
+    heightRef.current = height;
+    savedPetRef.current = savedPet;
+
+  }, [height, savedPet]);
+
+
+  const [backdropOp] = useState(() => new Animated.Value(visible ? 1 : 0));
+  const [translateY] = useState(() => new Animated.Value(visible ? 0 : height));
 
   // Mount + seed draft on open; animate out on close (runs only when visibility changes).
   useEffect(() => {
@@ -144,22 +148,23 @@ export function EggyCustomizerSheet({ visible, onClose }: EggyCustomizerSheetPro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted, visible]);
 
-  const panResponder = useRef(
-    PanResponder.create({
+  const panResponder = useMemo(() => {
+    let startY = 0;
+    return PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
       onPanResponderGrant: () => {
         translateY.stopAnimation((value) => {
-          drag.startY = value;
+          startY = value;
         });
       },
       onPanResponderMove: (_, g) => {
-        const next = Math.max(0, drag.startY + g.dy);
+        const next = Math.max(0, startY + g.dy);
         translateY.setValue(next);
-        backdropOp.setValue(Math.max(0.25, 1 - next / (heightRef.current * 0.55)));
+        backdropOp.setValue(Math.max(0.25, 1 - next / (height * 0.55)));
       },
       onPanResponderRelease: (_, g) => {
-        if ((drag.startY + g.dy > 96) || g.vy > 0.55) {
-          onCloseRef.current();
+        if ((startY + g.dy > 96) || g.vy > 0.55) {
+          onClose();
           return;
         }
         Animated.parallel([
@@ -179,8 +184,8 @@ export function EggyCustomizerSheet({ visible, onClose }: EggyCustomizerSheetPro
           Animated.timing(backdropOp, { toValue: 1, duration: 160, useNativeDriver: USE_NATIVE }),
         ]).start();
       },
-    }),
-  ).current;
+    });
+  }, [backdropOp, height, onClose, translateY]);
 
   const hapticTick = useCallback(() => {
     if (Platform.OS !== 'web') {
@@ -344,7 +349,7 @@ export function EggyCustomizerSheet({ visible, onClose }: EggyCustomizerSheetPro
                 bubbleText={PREVIEW_LINES[bubbleIdx]}
                 onInteract={handlePreviewTap}
               />
-              <Text style={styles.previewHint}>Tap Eggy to test jump</Text>
+              <Text style={styles.previewHint}>{PET_TRAITS[draft.presetId]?.line ?? 'Tap to jump · Hold to pet'}</Text>
             </View>
 
             {/* Quick Presets */}

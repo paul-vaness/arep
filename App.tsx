@@ -8,7 +8,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, AppState, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, Easing, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { computeHealthInputs, evaluateMoneyHealth } from './src/ai/fuzzy/moneyHealth';
 import { computeHabits, computeWrapped, getReminders, getSmartObservations } from './src/analytics/insights';
@@ -45,6 +45,7 @@ import type { Transaction, Wallet } from './src/types';
 import { loadLockConfig, type LockConfig } from './src/utils/appLock';
 import { syncReminderNotifications } from './src/utils/remindersNotify';
 import { configureSoundSettings } from './src/utils/sound';
+import { setSoundEnabled as syncWarmSoundEnabled } from './src/utils/sounds';
 import { useNow } from './src/utils/useNow';
 
 type MainTab = 'home' | 'wallets' | 'activity' | 'profile';
@@ -64,8 +65,8 @@ const DockTabButton: React.FC<{
   active: boolean;
   onPress: () => void;
 }> = ({ label, icon, active, onPress }) => {
-  const activeScale = useRef(new Animated.Value(active ? 1.08 : 1)).current;
-  const pressScale = useRef(new Animated.Value(1)).current;
+  const [activeScale] = useState(() => new Animated.Value(active ? 1.08 : 1));
+  const [pressScale] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     Animated.spring(activeScale, {
@@ -138,6 +139,7 @@ function EggyShell() {
 
   useEffect(() => {
     configureSoundSettings({ soundEnabled, musicEnabled });
+    syncWarmSoundEnabled(soundEnabled);
   }, [soundEnabled, musicEnabled]);
 
   const [splashDone, setSplashDone] = useState(false);
@@ -174,7 +176,7 @@ function EggyShell() {
   const lockConfigRef = useRef<LockConfig | null>(null);
 
   // Crisp, quick fade on tab changes (keeps the UI feeling instant)
-  const tabOpacity = useRef(new Animated.Value(1)).current;
+  const [tabOpacity] = useState(() => new Animated.Value(1));
 
   const switchTab = (nextTab: MainTab) => {
     if (nextTab === tab) return;
@@ -215,7 +217,7 @@ function EggyShell() {
     [transactions, subscriptions, budgets, goals, profile.monthlyBudget, now],
   );
   const wrapped = useMemo(
-    () => computeWrapped({ transactions, subscriptions, loans, wallets }, now.getFullYear()),
+    () => computeWrapped({ transactions, subscriptions, loans, wallets }, now.getFullYear() - (now.getMonth() === 0 && now.getDate() === 1 ? 1 : 0)),
     [transactions, subscriptions, loans, wallets, now],
   );
 
@@ -253,6 +255,7 @@ function EggyShell() {
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'background') setWrappedOpen(false);
       if (next === 'background') {
         if (lockConfigRef.current?.enabled) setLocked(true);
       }
@@ -300,8 +303,7 @@ function EggyShell() {
   };
 
   const handleSlashNav = (target: SlashTarget) => {
-    if (target === 'wrapped') setWrappedOpen(true);
-    else switchTab(target);
+    switchTab(target);
   };
 
   const handleToastBridge = (msg: string) => {
@@ -361,13 +363,12 @@ function EggyShell() {
                   observations={observations}
                   onActionAsk={() => openTell('chat')}
                   onActionLog={() => openQuickLog('expense')}
-                  onActionIncome={() => openQuickLog('income')}
                   onActionTransfer={() => setQuickTransferOpen(true)}
-                  onCustomizePet={() => setPetOpen(true)}
+                  onOpenHealth={() => setAiInspectorOpen(true)}
                   onOpenReminders={() => setRemindersOpen(true)}
                   onOpenSettings={() => setSettingsOpen(true)}
                   onOpenActivity={() => switchTab('activity')}
-                  onOpenWrapped={() => setWrappedOpen(true)}
+
                   onSelectTx={setSelectedTx}
                 />
               )}
@@ -383,7 +384,6 @@ function EggyShell() {
                 <ActivityScreen
                   onSelectTx={setSelectedTx}
                   onQuickAdd={() => openQuickLog('expense')}
-                  onQuickAddIncome={() => openQuickLog('income')}
                   onOpenReport={() => setReportOpen(true)}
                 />
               )}
@@ -394,11 +394,11 @@ function EggyShell() {
                   onOpenSettings={() => setSettingsOpen(true)}
                   onOpenCredits={() => setCreditsOpen(true)}
                   onOpenTerms={() => setTermsOpen(true)}
+                  onOpenWrapped={() => setWrappedOpen(true)}
                 />
               )}
             </Animated.View>
 
-            {/* Ultra-sleek Flat Hairline 4-Tab Bottom Dock — Constrained cleanly inside frame */}
             <View style={[styles.dock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
               {DOCK_ITEMS.map((item) => (
                 <DockTabButton
@@ -420,7 +420,6 @@ function EggyShell() {
         {!splashDone && <SplashOverlay onFinish={() => setSplashDone(true)} />}
       </View>
 
-      {/* Fast Tactile Quick Action Sheets */}
       <QuickLogSheet
         visible={quickLogOpen}
         initialKind={quickLogKind}
@@ -442,15 +441,16 @@ function EggyShell() {
         }}
       />
 
-      {/* Conversational Ask Eggy Chat */}
-      <TellPipSheet
-        visible={tellOpen}
-        initialMode={tellMode}
-        initialText={tellSeed}
-        onClose={() => setTellOpen(false)}
-        onNavigate={handleSlashNav}
-        onToast={handleToastBridge}
-      />
+      {tellOpen && (
+        <TellPipSheet
+          visible={tellOpen}
+          initialMode={tellMode}
+          initialText={tellSeed}
+          onClose={() => setTellOpen(false)}
+          onNavigate={handleSlashNav}
+          onToast={handleToastBridge}
+        />
+      )}
 
       {/* Interactive Eggy Kaomoji Customizer */}
       <EggyCustomizerSheet visible={petOpen} onClose={() => setPetOpen(false)} />
@@ -458,7 +458,7 @@ function EggyShell() {
       <Sheet visible={remindersOpen} onClose={() => setRemindersOpen(false)} title="Upcoming" subtitle="Bills, renewals & nudges">
         {reminders.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyTxt}>You're all caught up.</Text>
+            <Text style={styles.emptyTxt}>You’re all caught up.</Text>
           </View>
         ) : (
           <View>
@@ -486,13 +486,14 @@ function EggyShell() {
         onCustomizePet={() => setPetOpen(true)}
         onManageWallets={() => switchTab('wallets')}
         onOpenAiInspector={() => setAiInspectorOpen(true)}
-        onPreviewWrapped={() => setWrappedOpen(true)}
+
         onOpenCredits={() => setCreditsOpen(true)}
         onOpenTerms={() => setTermsOpen(true)}
         onOpenBackup={() => setBackupOpen(true)}
         onOpenReport={() => setReportOpen(true)}
         onOpenRecurring={() => setRecurringOpen(true)}
         onOpenAppLock={() => setLockSheetOpen(true)}
+        onOpenWrapped={() => setWrappedOpen(true)}
       />
 
       <BrainSheet
@@ -500,10 +501,6 @@ function EggyShell() {
         health={health}
         habits={habits}
         onClose={() => setAiInspectorOpen(false)}
-        onPreviewWrapped={() => {
-          setAiInspectorOpen(false);
-          setWrappedOpen(true);
-        }}
         onToast={handleToastBridge}
       />
 
@@ -524,10 +521,10 @@ function EggyShell() {
         }}
       />
       <UndoDeleteBar />
-      <CreditsSheet visible={creditsOpen} onClose={() => setCreditsOpen(false)} />
+      <CreditsSheet onUnlock={() => {setCreditsOpen(false); setWrappedOpen(true)}} visible={creditsOpen} onClose={() => setCreditsOpen(false)} />
       <TermsSheet visible={termsOpen} onClose={() => setTermsOpen(false)} />
       <TxDetailSheet tx={selectedTx} onClose={() => setSelectedTx(null)} />
-      <WrappedModal visible={wrappedOpen} data={wrapped} onClose={() => setWrappedOpen(false)} onToast={handleToastBridge} />
+      {wrappedOpen && <WrappedModal data={wrapped} onClose={() => setWrappedOpen(false)} />}
 
       {/* Root Animated Checkmark Feedback — renders cleanly above all screens & sheets */}
       <SuccessFeedback />
@@ -556,6 +553,22 @@ export default function App() {
         font-family: PlusJakartaSans_400Regular, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
+      }
+      html, body, #root, * {
+        -webkit-user-select: none;
+        -moz-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      input, textarea, [contenteditable="true"] {
+        -webkit-user-select: text !important;
+        -moz-user-select: text !important;
+        user-select: text !important;
+      }
+      img {
+        -webkit-user-drag: none;
+        user-drag: none;
       }
     `;
     document.head.appendChild(styleEl);

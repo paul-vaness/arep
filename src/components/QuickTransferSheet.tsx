@@ -12,6 +12,7 @@ import {
 import { usePipStore } from '../store/usePipStore';
 import { C, F, TABULAR, themedStyles } from '../theme';
 import { peso } from '../utils/format';
+import { playSound } from '../utils/sounds';
 import { BankLogo } from './BankLogo';
 import { Sheet } from './Sheet';
 
@@ -130,6 +131,7 @@ export const QuickTransferSheet: React.FC<QuickTransferSheetProps> = ({ visible,
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
+    playSound('transfer');
 
     setAmountText('');
     setNote('');
